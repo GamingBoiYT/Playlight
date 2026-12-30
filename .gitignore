@@ -1,0 +1,10 @@
+build/
+.gradle/
+.cxx/
+local.properties
+private.properties
+*.keystore
+*.jks
+*.apk
+*.ipa
+.DS_Store

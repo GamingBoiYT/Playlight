@@ -1,0 +1,18 @@
+[submodule "android/app/src/main/jni/moonlight-core/moonlight-common-c"]
+	path = android/app/src/main/jni/moonlight-core/moonlight-common-c
+	url = https://github.com/ClassicOldSong/moonlight-common-c
+[submodule "desktop/moonlight-common-c/moonlight-common-c"]
+	path = desktop/moonlight-common-c/moonlight-common-c
+	url = https://github.com/moonlight-stream/moonlight-common-c.git
+[submodule "desktop/qmdnsengine/qmdnsengine"]
+	path = desktop/qmdnsengine/qmdnsengine
+	url = https://github.com/cgutman/qmdnsengine.git
+[submodule "desktop/app/SDL_GameControllerDB"]
+	path = desktop/app/SDL_GameControllerDB
+	url = https://github.com/gabomdq/SDL_GameControllerDB.git
+[submodule "desktop/mini-sps-patcher/mini-sps-patcher"]
+	path = desktop/mini-sps-patcher/mini-sps-patcher
+	url = https://github.com/cgutman/mini-sps-patcher.git
+[submodule "ios/moonlight-common/moonlight-common-c"]
+	path = ios/moonlight-common/moonlight-common-c
+	url = https://github.com/moonlight-stream/moonlight-common-c.git

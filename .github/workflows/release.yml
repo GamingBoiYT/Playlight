@@ -1,0 +1,237 @@
+# Builds every Playlight app. A push that raises the number in VERSION publishes
+# a new release, and the installed apps pick it up from there.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+      code: ${{ steps.read.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: read
+        run: |
+          version=$(tr -d '[:space:]' < VERSION)
+          [[ $version =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || { echo "VERSION must look like 1.2.3"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "code=$((10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]}))" >> "$GITHUB_OUTPUT"
+
+  android:
+    needs: version
+    runs-on: ubuntu-24.04
+    env:
+      KEYSTORE_BASE64: ${{ secrets.PLAYLIGHT_KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.PLAYLIGHT_KEYSTORE_PASSWORD }}
+    steps:
+      # An APK without the usual key could never update the installed app, so don't build one
+      - name: Check signing key
+        id: key
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Android skipped: the two signing secrets are not set yet"
+          fi
+      - uses: actions/checkout@v7
+        if: steps.key.outputs.present
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v5
+        if: steps.key.outputs.present
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Build
+        if: steps.key.outputs.present
+        working-directory: android
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;27.0.12077973" > /dev/null || true
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/playlight.keystore"
+          PLAYLIGHT_KEYSTORE="$RUNNER_TEMP/playlight.keystore" PLAYLIGHT_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD" \
+            ./gradlew --no-daemon :app:assembleNonRoot_gameRelease
+          rm -f "$RUNNER_TEMP/playlight.keystore"
+          mkdir out
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            cp "app/build/outputs/apk/nonRoot_game/release/app-nonRoot_game-$abi-release.apk" "out/Playlight-android-$abi.apk"
+          done
+      - uses: actions/upload-artifact@v7
+        if: steps.key.outputs.present
+        with:
+          name: android
+          path: android/out/*
+          if-no-files-found: error
+
+  windows:
+    needs: version
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Set version
+        shell: bash
+        run: echo "${{ needs.version.outputs.version }}" > desktop/app/version.txt
+      - name: Download libraries
+        working-directory: desktop
+        run: powershell ./setup-deps.ps1
+      - uses: jurplel/install-qt-action@v4
+        with:
+          cache: true
+          set-env: false
+          add-tools-to-path: false
+          tools: tools_qtcreator_gui
+          version: 6.12.1
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@073e34d7c2ab4ae6961ed7cca690b3abd5ba5a7e'
+      - name: Build
+        working-directory: desktop
+        shell: cmd
+        run: |
+          set "PATH=%RUNNER_WORKSPACE%\Qt\6.12.1\msvc2022_64\bin;%PATH%"
+          call scripts\build-playlight-windows.bat
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: desktop/build/out/*.zip
+          if-no-files-found: error
+
+  macos:
+    needs: version
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Set version
+        run: echo "${{ needs.version.outputs.version }}" > desktop/app/version.txt
+      - uses: jurplel/install-qt-action@v4
+        with:
+          cache: true
+          version: 6.11.3
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@073e34d7c2ab4ae6961ed7cca690b3abd5ba5a7e'
+      - name: Build
+        working-directory: desktop
+        run: |
+          python3 setup-deps.py
+          mkdir -p build/mac build/out
+          cd build/mac
+          qmake ../../moonlight-qt.pro QMAKE_APPLE_DEVICE_ARCHS="x86_64 arm64"
+          make -j"$(sysctl -n hw.logicalcpu)" release
+          macdeployqt app/Playlight.app -qmldir=../../app/gui -appstore-compliant
+          find app/Playlight.app -name '*.dSYM' -prune -exec rm -rf {} +
+          # No Apple developer account, so the app is signed "ad hoc" (needed to run on Apple chips)
+          codesign --force --deep --sign - app/Playlight.app
+          ditto -c -k --keepParent app/Playlight.app ../out/Playlight-macos.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: desktop/build/out/*.zip
+          if-no-files-found: error
+
+  linux:
+    needs: version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Set version
+        run: echo "${{ needs.version.outputs.version }}" > desktop/app/version.txt
+      - name: Install libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qt6-base-dev qt6-declarative-dev libqt6svg6-dev qt6-svg-dev \
+            qml6-module-qtquick-controls qml6-module-qtquick-templates qml6-module-qtquick-layouts \
+            qml6-module-qtqml-workerscript qml6-module-qtquick-window qml6-module-qtquick qml6-module-qtquick-dialogs \
+            libsdl2-dev libsdl2-ttf-dev libssl-dev libavcodec-dev libavformat-dev libswscale-dev libavutil-dev \
+            libopus-dev libva-dev libvdpau-dev libegl1-mesa-dev libgl1-mesa-dev pkg-config
+      - name: Build
+        working-directory: desktop
+        run: |
+          mkdir -p "$RUNNER_TEMP/linuxdeploy"
+          cd "$RUNNER_TEMP/linuxdeploy"
+          for tool in linuxdeploy linuxdeploy-plugin-qt; do
+            curl -fsSLO "https://github.com/linuxdeploy/$tool/releases/download/continuous/$tool-x86_64.AppImage"
+          done
+          chmod +x ./*.AppImage
+          cd "$GITHUB_WORKSPACE/desktop"
+          LINUXDEPLOY_DIR="$RUNNER_TEMP/linuxdeploy" scripts/build-playlight-linux.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: desktop/build/out/*.AppImage
+          if-no-files-found: error
+
+  ios:
+    needs: version
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Build
+        working-directory: ios
+        run: |
+          python3 setup-deps.py
+          xcodebuild -downloadPlatform iOS
+          xcodebuild -project Moonlight.xcodeproj -scheme Moonlight -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            MARKETING_VERSION="${{ needs.version.outputs.version }}" CURRENT_PROJECT_VERSION="${{ needs.version.outputs.code }}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Playlight.app Payload/
+          zip -qry Playlight-ios-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ios
+          path: ios/*.ipa
+          if-no-files-found: error
+
+  publish:
+    needs: [version, android, windows, macos, linux, ios]
+    # A failed iPhone build doesn't hold back the others
+    if: >-
+      !cancelled() && needs.version.result == 'success' && needs.android.result == 'success' &&
+      needs.windows.result == 'success' && needs.macos.result == 'success' && needs.linux.result == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.version.outputs.version }}
+      MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - name: Publish
+        run: |
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            # Upload everything to a draft first, so apps never see half a release
+            gh release create "$TAG" files/* --draft --target "$GITHUB_SHA" --title "Playlight ${TAG#v}" --generate-notes
+            gh release edit "$TAG" --draft=false --latest
+          elif [ "$MANUAL" = true ]; then
+            # Run by hand: add only what the release is missing (e.g. Android, once the key is set)
+            have=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+            for file in files/*; do
+              grep -qxF "$(basename "$file")" <<< "$have" || gh release upload "$TAG" "$file"
+            done
+          else
+            echo "::notice::$TAG is already published. Raise the number in VERSION to release again."
+          fi

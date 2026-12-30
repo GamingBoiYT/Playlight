@@ -552,16 +552,13 @@ unix:!macx: {
 
     target.path = $$PREFIX/$$BINDIR/
 
-    desktop.files = deploy/linux/com.moonlight_stream.Moonlight.desktop
+    desktop.files = deploy/linux/playlight.desktop
     desktop.path = $$PREFIX/$$DATADIR/applications/
 
-    icons.files = res/moonlight.svg
-    icons.path = $$PREFIX/$$DATADIR/icons/hicolor/scalable/apps/
+    icons.files = deploy/linux/playlight.png
+    icons.path = $$PREFIX/$$DATADIR/icons/hicolor/512x512/apps/
 
-    appstream.files = deploy/linux/com.moonlight_stream.Moonlight.appdata.xml
-    appstream.path = $$PREFIX/$$DATADIR/metainfo/
-
-    INSTALLS += target desktop icons appstream
+    INSTALLS += target desktop icons
 }
 win32 {
     RC_ICONS = playlight.ico

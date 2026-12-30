@@ -18,6 +18,31 @@
         <file>res/baseline-error_outline-24px.svg</file>
         <file>res/baseline-check_circle_outline-24px.svg</file>
         <file>res/discord.svg</file>
+        <file>res/pl/inter_400.ttf</file>
+        <file>res/pl/inter_500.ttf</file>
+        <file>res/pl/inter_600.ttf</file>
+        <file>res/pl/inter_700.ttf</file>
+        <file>res/pl/playlight.png</file>
+        <file>res/pl/icons/arrows_clockwise.svg</file>
+        <file>res/pl/icons/briefcase.svg</file>
+        <file>res/pl/icons/caret_left.svg</file>
+        <file>res/pl/icons/chart_bar.svg</file>
+        <file>res/pl/icons/check.svg</file>
+        <file>res/pl/icons/command.svg</file>
+        <file>res/pl/icons/desktop_tower.svg</file>
+        <file>res/pl/icons/game_controller.svg</file>
+        <file>res/pl/icons/gauge.svg</file>
+        <file>res/pl/icons/gear_six.svg</file>
+        <file>res/pl/icons/image.svg</file>
+        <file>res/pl/icons/keyboard.svg</file>
+        <file>res/pl/icons/monitor.svg</file>
+        <file>res/pl/icons/mouse.svg</file>
+        <file>res/pl/icons/play.svg</file>
+        <file>res/pl/icons/plus.svg</file>
+        <file>res/pl/icons/power.svg</file>
+        <file>res/pl/icons/sign_out.svg</file>
+        <file>res/pl/icons/squares_four.svg</file>
+        <file>res/pl/icons/x.svg</file>
         <file>languages/qml_de.ts</file>
         <file>languages/qml_de.qm</file>
         <file>languages/qml_fr.ts</file>

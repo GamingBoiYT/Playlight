@@ -66,6 +66,9 @@
 #include "backend/systemproperties.h"
 #include "streaming/session.h"
 #include "settings/streamingpreferences.h"
+#include "playlight/playlight.h"
+#include "playlight/squircle.h"
+#include <QFontDatabase>
 #include "gui/sdlgamepadkeynavigation.h"
 
 #if defined(Q_OS_WIN32)
@@ -472,9 +475,9 @@ int main(int argc, char *argv[])
     // Set these here to allow us to use the default QSettings constructor.
     // These also ensure that our cache directory is named correctly. As such,
     // it is critical that these be called before Path::initialize().
-    QCoreApplication::setOrganizationName("Moonlight Game Streaming Project");
-    QCoreApplication::setOrganizationDomain("moonlight-stream.com");
-    QCoreApplication::setApplicationName("Moonlight");
+    QCoreApplication::setOrganizationName("Playlight");
+    QCoreApplication::setOrganizationDomain("github.com/GamingBoiYT");
+    QCoreApplication::setApplicationName("Playlight");
 
     if (QFile(QDir::currentPath() + "/portable.dat").exists()) {
         QSettings::setDefaultFormat(QSettings::IniFormat);
@@ -973,7 +976,11 @@ int main(int argc, char *argv[])
 #ifndef Q_OS_DARWIN
     // Set the window icon except on macOS where we want to keep the
     // modified macOS 11 style rounded corner icon.
-    app.setWindowIcon(QIcon(":/res/moonlight.svg"));
+    app.setWindowIcon(QIcon(":/res/pl/playlight.png"));
+
+    for (const char* font : {"inter_400", "inter_500", "inter_600", "inter_700"}) {
+        QFontDatabase::addApplicationFont(QStringLiteral(":/res/pl/%1.ttf").arg(font));
+    }
 #endif
 
     // This is necessary to show our icon correctly on Wayland
@@ -982,6 +989,14 @@ int main(int argc, char *argv[])
     qputenv("SDL_VIDEO_X11_WMCLASS", "com.moonlight_stream.Moonlight");
 
     // Register our C++ types for QML
+    qmlRegisterType<Squircle>("Playlight", 1, 0, "Squircle");
+    qmlRegisterSingletonType<Playlight>("Playlight", 1, 0, "Playlight",
+                                        [](QQmlEngine*, QJSEngine*) -> QObject* {
+                                            Playlight* playlight = new Playlight();
+                                            QObject::connect(qApp, &QCoreApplication::aboutToQuit,
+                                                             playlight, &Playlight::installOnExit);
+                                            return playlight;
+                                        });
     qmlRegisterType<ComputerModel>("ComputerModel", 1, 0, "ComputerModel");
     qmlRegisterType<AppModel>("AppModel", 1, 0, "AppModel");
     qmlRegisterUncreatableType<Session>("Session", 1, 0, "Session", "Session cannot be created from QML");

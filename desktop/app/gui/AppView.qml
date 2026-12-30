@@ -1,383 +1,238 @@
-import QtQuick 2.9
-import QtQuick.Controls 2.2
-import QtQuick.Controls.Material 2.2
+import QtQuick 2.15
+import QtQuick.Controls 2.15
 
 import AppModel 1.0
 import ComputerManager 1.0
-import SdlGamepadKeyNavigation 1.0
+import Playlight 1.0
 
-CenteredGridView {
+import "pl"
+
+Item {
+    id: appGrid
+
     property string computerUuid
-    property AppModel appModel : createModel()
+    property AppModel appModel: createModel()
     property bool showHiddenGames
     property bool showGames
+    property int autoStart: 0
 
-    id: appGrid
-    focus: true
-    activeFocusOnTab: true
-    topMargin: 20
-    bottomMargin: 5
-    cellWidth: 230; cellHeight: 297;
+    function computerLost() { stackView.pop() }
 
-    function computerLost()
-    {
-        // Go back to the PC view on PC loss
-        stackView.pop()
-    }
-
-    Component.onCompleted: {
-        // Don't show any highlighted item until interacting with them.
-        // We do this here instead of onActivated to avoid losing the user's
-        // selection when backing out of a different page of the app.
-        currentIndex = -1
-    }
-
-    StackView.onActivated: {
-        appModel.computerLost.connect(computerLost)
-
-        // Highlight the first item if a gamepad is connected
-        if (currentIndex === -1 && SdlGamepadKeyNavigation.getConnectedGamepads() > 0) {
-            currentIndex = 0
-        }
-
-        if (!showGames && !showHiddenGames) {
-            // Check if there's a direct launch app
-            var directLaunchAppIndex = model.getDirectLaunchAppIndex();
-            if (directLaunchAppIndex >= 0) {
-                // Start the direct launch app if nothing else is running
-                currentIndex = directLaunchAppIndex
-                currentItem.launchOrResumeSelectedApp(false)
-
-                // Set showGames so we will not loop when the stream ends
-                showGames = true
-            }
-        }
-    }
-
-    StackView.onDeactivating: {
-        appModel.computerLost.disconnect(computerLost)
-    }
-
-    function createModel()
-    {
+    function createModel() {
         var model = Qt.createQmlObject('import AppModel 1.0; AppModel {}', appGrid, '')
         model.initialize(ComputerManager, computerUuid, showHiddenGames)
         return model
     }
 
-    model: appModel
-
-    delegate: NavigableItemDelegate {
-        width: 220; height: 287;
-        grid: appGrid
-
-        property alias appContextMenu: appContextMenuLoader.item
-        property alias appNameText: appNameTextLoader.item
-
-        // Dim the app if it's hidden
-        opacity: model.hidden ? 0.4 : 1.0
-
-        Image {
-            // Nearly all of Nvidia's official box art does not match the dimensions of placeholder
-            // images, however the one known exception is Overcooked. Therefore, we only execute
-            // the GFE placeholder image size checks for app collector apps (manually added GFE
-            // apps and non-Nvidia hosts like Sunshine), since officially supported GFE games
-            // always have box art. Our own no_app_image.png fallback is always a placeholder.
-            property bool isPlaceholder:
-                (sourceSize.width === 200 && sourceSize.height === 266) || // Our no_app_image.png
-                (model.appCollectorGame &&
-                 ((sourceSize.width === 130 && sourceSize.height === 180) || // GFE 2.0 placeholder image
-                  (sourceSize.width === 628 && sourceSize.height === 888)))  // GFE 3.0 placeholder image
-
-            id: appIcon
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 10
-            source: model.boxart
-
-            onSourceSizeChanged: {
-                width = 200
-                height = 267
-            }
-
-            // Display a tooltip with the full name if it's truncated
-            ToolTip.text: model.name
-            ToolTip.delay: 1000
-            ToolTip.timeout: 5000
-            ToolTip.visible: (parent.hovered || parent.highlighted) && (!appNameText || appNameText.truncated)
-        }
-
-        Loader {
-            active: model.running
-            asynchronous: true
-            anchors.fill: appIcon
-
-            sourceComponent: Item {
-                RoundButton {
-                    // Don't steal focus from the toolbar buttons
-                    focusPolicy: Qt.NoFocus
-
-                    anchors.horizontalCenterOffset: appIcon.isPlaceholder ? -47 : 0
-                    anchors.verticalCenterOffset: appIcon.isPlaceholder ? -75 : -60
-                    anchors.centerIn: parent
-                    implicitWidth: 85
-                    implicitHeight: 85
-
-                    icon.source: "qrc:/res/play_arrow_FILL1_wght700_GRAD200_opsz48.svg"
-                    icon.width: 75
-                    icon.height: 75
-
-                    onClicked: {
-                        launchOrResumeSelectedApp(true)
-                    }
-
-                    ToolTip.text: qsTr("Resume Game")
-                    ToolTip.delay: 1000
-                    ToolTip.timeout: 3000
-                    ToolTip.visible: hovered
-
-                    Material.background: "#D0808080"
-                }
-
-                RoundButton {
-                    // Don't steal focus from the toolbar buttons
-                    focusPolicy: Qt.NoFocus
-
-                    anchors.horizontalCenterOffset: appIcon.isPlaceholder ? 47 : 0
-                    anchors.verticalCenterOffset: appIcon.isPlaceholder ? -75 : 60
-                    anchors.centerIn: parent
-                    implicitWidth: 85
-                    implicitHeight: 85
-
-                    icon.source: "qrc:/res/stop_FILL1_wght700_GRAD200_opsz48.svg"
-                    icon.width: 75
-                    icon.height: 75
-
-                    onClicked: {
-                        doQuitGame()
-                    }
-
-                    ToolTip.text: qsTr("Quit Game")
-                    ToolTip.delay: 1000
-                    ToolTip.timeout: 3000
-                    ToolTip.visible: hovered
-
-                    Material.background: "#D0808080"
-                }
+    StackView.onActivated: {
+        appModel.computerLost.connect(computerLost)
+        if (autoStart > 0) {
+            var wanted = autoStart
+            autoStart = 0
+            for (var i = 0; i < cards.count; i++) {
+                var card = cards.itemAt(i)
+                if (card && card.appId === wanted) { card.focusCard(); card.launch(); return }
             }
         }
+        focusBest()
+    }
+    StackView.onDeactivating: appModel.computerLost.disconnect(computerLost)
 
-        Loader {
-            id: appNameTextLoader
-            active: appIcon.isPlaceholder
-
-            // This loader is not asynchronous to avoid noticeable differences
-            // in the time in which the text loads for each game.
-
-            width: appIcon.width
-            height: model.running ? 175 : appIcon.height
-
-            anchors.left: appIcon.left
-            anchors.right: appIcon.right
-            anchors.bottom: appIcon.bottom
-
-            sourceComponent: Label {
-                id: appNameText
-                text: model.name
-                textFormat: Text.PlainText
-                font.pointSize: 22
-                leftPadding: 20
-                rightPadding: 20
-                verticalAlignment: Text.AlignVCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.Wrap
-                elide: Text.ElideRight
-            }
+    function focusBest() {
+        var last = Playlight.lastAppId(computerUuid)
+        var chosen = null
+        for (var i = 0; i < cards.count; i++) {
+            var card = cards.itemAt(i)
+            if (card && (chosen === null || card.appId === last || card.isRunning)) chosen = card
         }
-
-        function launchOrResumeSelectedApp(quitExistingApp)
-        {
-            if (appGrid.StackView.status !== StackView.Active) {
-                return
-            }
-
-            var runningId = appModel.getRunningAppId()
-            if (runningId !== 0 && runningId !== model.appid) {
-                if (quitExistingApp) {
-                    quitAppDialog.appName = appModel.getRunningAppName()
-                    quitAppDialog.segueToStream = true
-                    quitAppDialog.nextAppName = model.name
-                    quitAppDialog.nextAppId = model.appid
-                    quitAppDialog.open()
-                }
-
-                return
-            }
-
-            var component = Qt.createComponent("StreamSegue.qml")
-            stackView.push(component, {
-                               "appName": model.name,
-                               "session": appModel.createSessionForApp(model.appid),
-                               "isResume": runningId === model.appid
-                           })
-        }
-
-        onClicked: {
-            // Only allow clicking on the box art for non-running games.
-            // For running games, buttons will appear to resume or quit which
-            // will handle starting the game and clicks on the box art will
-            // be ignored.
-            if (!model.running) {
-                launchOrResumeSelectedApp(true)
-            }
-        }
-
-        onPressAndHold: {
-            // popup() ensures the menu appears under the mouse cursor
-            if (appContextMenu.popup) {
-                appContextMenu.popup()
-            }
-            else {
-                // Qt 5.9 doesn't have popup()
-                appContextMenu.open()
-            }
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            acceptedButtons: Qt.RightButton;
-            onClicked: {
-                parent.pressAndHold()
-            }
-        }
-
-        Keys.onReturnPressed: {
-            // Open the app context menu if activated via the gamepad or keyboard
-            // for running games. If the game isn't running, the above onClicked
-            // method will handle the launch.
-            if (model.running) {
-                // This will be keyboard/gamepad driven so use
-                // open() instead of popup()
-                appContextMenu.open()
-            }
-        }
-
-        Keys.onEnterPressed: {
-            // Open the app context menu if activated via the gamepad or keyboard
-            // for running games. If the game isn't running, the above onClicked
-            // method will handle the launch.
-            if (model.running) {
-                // This will be keyboard/gamepad driven so use
-                // open() instead of popup()
-                appContextMenu.open()
-            }
-        }
-
-        Keys.onMenuPressed: {
-            // This will be keyboard/gamepad driven so use open() instead of popup()
-            appContextMenu.open()
-        }
-
-        function doQuitGame() {
-            if (appGrid.StackView.status !== StackView.Active) {
-                return
-            }
-
-            quitAppDialog.appName = appModel.getRunningAppName()
-            quitAppDialog.segueToStream = false
-            quitAppDialog.open()
-        }
-
-        Loader {
-            id: appContextMenuLoader
-            asynchronous: true
-            sourceComponent: NavigableMenu {
-                id: appContextMenu
-                initiator: appContextMenuLoader.parent
-                NavigableMenuItem {
-                    text: model.running ? qsTr("Resume Game") : qsTr("Launch Game")
-                    onTriggered: launchOrResumeSelectedApp(true)
-                }
-                NavigableMenuItem {
-                    text: qsTr("Quit Game")
-                    onTriggered: doQuitGame()
-                    visible: model.running
-                }
-                NavigableMenuItem {
-                    checkable: true
-                    checked: model.directLaunch
-                    text: qsTr("Direct Launch")
-                    onTriggered: appModel.setAppDirectLaunch(model.index, !model.directLaunch)
-                    enabled: !model.hidden
-
-                    ToolTip.text: qsTr("Launch this app immediately when the host is selected, bypassing the app selection grid.")
-                    ToolTip.delay: 1000
-                    ToolTip.timeout: 3000
-                    ToolTip.visible: hovered
-                }
-                NavigableMenuItem {
-                    checkable: true
-                    checked: model.hidden
-                    text: qsTr("Hide Game")
-                    onTriggered: appModel.setAppHidden(model.index, !model.hidden)
-                    enabled: model.hidden || (!model.running && !model.directLaunch)
-
-                    ToolTip.text: qsTr("Hide this game from the app grid. To access hidden games, right-click on the host and choose %1.").arg(qsTr("View All Apps"))
-                    ToolTip.delay: 1000
-                    ToolTip.timeout: 5000
-                    ToolTip.visible: hovered
-                }
-            }
-        }
+        if (chosen) chosen.focusCard()
+        else wakeButton.forceActiveFocus(Qt.TabFocus)
     }
 
-    Row {
+    function iconFor(name) {
+        var n = name.toLowerCase()
+        if (n.indexOf("desktop") >= 0) return "monitor"
+        if (/xbox|steam|playnite|game/.test(n)) return "game_controller"
+        return "squares_four"
+    }
+
+    function launch(appId, name) {
+        if (appGrid.StackView.status !== StackView.Active) return
+        var running = appModel.getRunningAppId()
+        if (running !== 0 && running !== appId) {
+            quitRunning(appId, name)
+            return
+        }
+        Playlight.setLastApp(computerUuid, appId, name)
+        stackView.push("qrc:/gui/StreamSegue.qml", {
+            "appName": name,
+            "session": appModel.createSessionForApp(appId),
+            "isResume": running === appId
+        })
+    }
+
+    // nextId 0 means only quit
+    function quitRunning(nextId, nextName) {
+        var current = appModel.getRunningAppName()
+        notice.ask(qsTr("Quit %1?").arg(current), qsTr("Anything unsaved will be lost."), qsTr("Quit"), function() {
+            var params = {"appName": current, "quitRunningAppFn": function() { appModel.quitRunningApp() },
+                          "nextAppName": null, "nextSession": null}
+            if (nextId > 0) {
+                var session = appModel.createSessionForApp(nextId)
+                if (session !== null) {
+                    Playlight.setLastApp(computerUuid, nextId, nextName)
+                    params.nextAppName = nextName
+                    params.nextSession = session
+                }
+            }
+            stackView.push("qrc:/gui/QuitSegue.qml", params)
+        })
+    }
+
+    function switchMode(key, title) {
+        if (Playlight.link(key) === "") {
+            window.toast(qsTr("This button has no link yet. Add one in Settings."))
+            return
+        }
+        notice.ask(qsTr("Switch to %1?").arg(title),
+                   qsTr("This runs your %1 link. If it switches users on the PC, anything open there is closed.").arg(title),
+                   qsTr("Switch"), function() { Playlight.openLink(key, qsTr("Switching the PC…")) })
+    }
+
+    PLText {
         anchors.centerIn: parent
-        spacing: 5
-        visible: appGrid.count === 0
+        visible: cards.count === 0
+        text: qsTr("No apps to show yet.")
+        size: 30
+        color: Theme.text2
+    }
 
-        Label {
-            text: qsTr("This computer doesn't seem to have any applications or some applications are hidden")
-            font.pointSize: 20
-            verticalAlignment: Text.AlignVCenter
-            wrapMode: Text.Wrap
+    Flickable {
+        id: flick
+        anchors { left: parent.left; right: parent.right; top: parent.top; bottom: bar.top }
+        contentWidth: Math.max(width, row.width + Theme.px(160))
+        boundsBehavior: Flickable.StopAtBounds
+
+        function reveal(item) {
+            var left = item.x + row.x
+            if (left < contentX) contentX = left - Theme.px(48)
+            else if (left + item.width > contentX + width) contentX = left + item.width - width + Theme.px(48)
+        }
+
+        Row {
+            id: row
+            anchors.verticalCenter: parent.verticalCenter
+            x: Math.max(Theme.px(80), (appGrid.width - width) / 2)
+            spacing: Theme.px(48)
+
+            Repeater {
+                id: cards
+                model: appModel
+                onItemAdded: function(index, item) { Qt.callLater(appGrid.focusBest) }
+
+                Item {
+                    id: card
+                    readonly property int appId: model.appid
+                    readonly property bool isRunning: model.running
+                    readonly property string appName: model.name
+
+                    width: Theme.px(400)
+                    height: Theme.px(336)
+                    activeFocusOnTab: true
+                    scale: activeFocus || mouse.containsMouse ? 1.04 : 1.0
+                    Behavior on scale { NumberAnimation { duration: 160 } }
+
+                    function focusCard() { forceActiveFocus(Qt.TabFocus) }
+                    function launch() { appGrid.launch(appId, appName) }
+                    function options() {
+                        sheet.pick(appName, isRunning ? [qsTr("Resume"), qsTr("Quit game")] : [qsTr("Start")], -1,
+                                   function(i) { if (i === 0) launch(); else appGrid.quitRunning(0, "") })
+                    }
+                    onActiveFocusChanged: if (activeFocus) flick.reveal(card)
+
+                    PLSurface {
+                        color: Theme.card
+                        radius: Theme.px(28)
+                        shadow: true
+                        edge: Theme.edge
+                        ring: card.activeFocus ? Theme.accent : "transparent"
+                    }
+                    Column {
+                        anchors { fill: parent; margins: Theme.px(32) }
+                        Item {
+                            width: Theme.px(112); height: width
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            PLSurface { color: card.activeFocus ? Theme.accent : Theme.control; radius: Theme.px(24) }
+                            PLIcon {
+                                anchors.centerIn: parent
+                                size: Theme.px(64)
+                                name: appGrid.iconFor(model.name)
+                                color: card.activeFocus ? Theme.onAccent : Theme.text
+                            }
+                        }
+                        PLText {
+                            text: model.name; size: 34; font.weight: Font.DemiBold
+                            width: parent.width; horizontalAlignment: Text.AlignHCenter
+                            topPadding: Theme.px(40)
+                        }
+                        PLText {
+                            text: model.running ? qsTr("Running now") : " "
+                            size: 23; color: Theme.ok
+                            width: parent.width; horizontalAlignment: Text.AlignHCenter
+                            topPadding: Theme.px(16)
+                        }
+                    }
+                    MouseArea {
+                        id: mouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onClicked: function(event) { if (event.button === Qt.RightButton) card.options(); else card.launch() }
+                        onPressAndHold: card.options()
+                    }
+                    Keys.onReturnPressed: launch()
+                    Keys.onEnterPressed: launch()
+                    Keys.onSpacePressed: launch()
+                    Keys.onMenuPressed: options()
+                    Keys.onRightPressed: nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocus)
+                    Keys.onLeftPressed: nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocus)
+                    Keys.onDownPressed: wakeButton.forceActiveFocus(Qt.TabFocus)
+                }
+            }
         }
     }
 
-    NavigableMessageDialog {
-        id: quitAppDialog
-        property string appName : ""
-        property bool segueToStream : false
-        property string nextAppName: ""
-        property int nextAppId: 0
-        text:qsTr("Are you sure you want to quit %1? Any unsaved progress will be lost.").arg(appName)
-        standardButtons: Dialog.Yes | Dialog.No
-
-        function quitApp() {
-            var component = Qt.createComponent("QuitSegue.qml")
-            var params = {"appName": appName, "quitRunningAppFn": function() { appModel.quitRunningApp() }}
-            if (segueToStream) {
-                var nextSession = appModel.createSessionForApp(nextAppId)
-                if (nextSession !== null) {
-                    // Store the session and app name if we're going to stream after
-                    // successfully quitting the old app.
-                    params.nextAppName = nextAppName
-                    params.nextSession = nextSession
-                }
-                else {
-                    params.nextAppName = null
-                    params.nextSession = null
+    PLCard {
+        id: bar
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: Theme.px(64) }
+        width: Theme.px(1024)
+        height: Theme.px(112)
+        Row {
+            anchors { fill: parent; margins: Theme.px(16) }
+            spacing: Theme.px(16)
+            PLButton {
+                id: wakeButton
+                width: (parent.width - 2 * parent.spacing) / 3
+                icon: "power"; label: qsTr("Wake PC")
+                onClicked: {
+                    if (Playlight.link("wake") !== "") Playlight.openLink("wake", qsTr("Wake signal sent. Give the PC about a minute."))
+                    else window.toast(qsTr("Add a Wake PC link in Settings."))
                 }
             }
-            else {
-                params.nextAppName = null
-                params.nextSession = null
+            PLButton {
+                width: (parent.width - 2 * parent.spacing) / 3
+                icon: "game_controller"; label: qsTr("Game Mode")
+                onClicked: appGrid.switchMode("game", qsTr("Game Mode"))
             }
-
-            stackView.push(component, params)
+            PLButton {
+                width: (parent.width - 2 * parent.spacing) / 3
+                icon: "briefcase"; label: qsTr("Work Mode")
+                onClicked: appGrid.switchMode("work", qsTr("Work Mode"))
+            }
         }
-
-        onAccepted: quitApp()
     }
 
-    ScrollBar.vertical: ScrollBar {}
+    PLSheet { id: sheet }
+    PLPrompt { id: notice }
 }

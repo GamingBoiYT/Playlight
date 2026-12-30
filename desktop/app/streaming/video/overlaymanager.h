@@ -39,6 +39,10 @@ public:
     int getOverlayFontSize(OverlayType type);
     SDL_Surface* getUpdatedOverlaySurface(OverlayType type);
 
+    // Playlight: the in-stream menu borrows the bottom (status) overlay.
+    // Takes ownership of the surface; nullptr gives the overlay back.
+    void setMenuSurface(SDL_Surface* surface, const char* text);
+
     void setOverlayRenderer(IOverlayRenderer* renderer);
 
 private:
@@ -57,6 +61,9 @@ private:
     IOverlayRenderer* m_Renderer;
     QByteArray m_FontData;
     QMutex m_OverlayLock;
+    bool m_MenuShown = false;
+    bool m_StatusWasEnabled = false;
+    char m_StatusText[1024] = {};
 };
 
 }

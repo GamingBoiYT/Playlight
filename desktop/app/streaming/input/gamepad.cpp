@@ -3,6 +3,8 @@
 #include <Limelight.h>
 #include "SDL_compat.h"
 #include "settings/mappingmanager.h"
+
+#include <QSettings>
 #include "utils.h"
 
 #include <QtMath>
@@ -120,6 +122,21 @@ static void mergeStick(short& x, short& y, short otherX, short otherY)
     if ((int64_t)x * x + (int64_t)y * y < (int64_t)otherX * otherX + (int64_t)otherY * otherY) {
         x = otherX;
         y = otherY;
+    }
+}
+
+void SdlInputHandler::releaseAllGamepads()
+{
+    for (int i = 0; i < MAX_GAMEPADS; i++) {
+        GamepadState* state = &m_GamepadState[i];
+        if (state->controller == nullptr) {
+            continue;
+        }
+
+        state->buttons = 0;
+        state->lsX = state->lsY = state->rsX = state->rsY = 0;
+        state->lt = state->rt = 0;
+        sendGamepadState(state);
     }
 }
 
@@ -857,6 +874,16 @@ void SdlInputHandler::handleControllerDeviceAdded(SDL_ControllerDeviceEvent* eve
         SDL_GameControllerGetBindForButton(state->controller, SDL_CONTROLLER_BUTTON_TOUCHPAD).bindType == SDL_CONTROLLER_BINDTYPE_NONE &&
 #endif
         type == LI_CTYPE_PS;
+
+    // Playlight: the person can choose which controller the host should emulate
+    QString forced = QSettings().value("playlight/controllerType").toString();
+    if (forced == "xbox") {
+        type = LI_CTYPE_XBOX;
+        capabilities &= ~(LI_CCAP_GYRO | LI_CCAP_ACCEL | LI_CCAP_TOUCHPAD);
+    }
+    else if (forced == "ps") {
+        type = LI_CTYPE_PS;
+    }
 
     LiSendControllerArrivalEvent(state->index, m_GamepadMask, type, supportedButtonFlags, capabilities);
 #else

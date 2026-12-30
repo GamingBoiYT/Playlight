@@ -85,6 +85,8 @@ QVariant ComputerModel::data(const QModelIndex& index, int role) const
     }
     case UuidRole:
         return computer->uuid;
+    case RunningGameRole:
+        return computer->currentGameId;
     default:
         return QVariant();
     }
@@ -114,6 +116,7 @@ QHash<int, QByteArray> ComputerModel::roleNames() const
     names[ServerSupportedRole] = "serverSupported";
     names[DetailsRole] = "details";
     names[UuidRole] = "uuid";
+    names[RunningGameRole] = "runningGame";
 
     return names;
 }

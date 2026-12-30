@@ -14,11 +14,14 @@
 #include "audio/renderers/renderer.h"
 #include "video/overlaymanager.h"
 
+class PlaylightMenu;
+
 class Session : public QObject
 {
     Q_OBJECT
 
     friend class SdlInputHandler;
+    friend class PlaylightMenu;
     friend class DeferredSessionCleanupTask;
     friend class AsyncConnectionStartThread;
 
@@ -174,6 +177,8 @@ private:
     int m_FlushingWindowEventsRef;
     QStringList m_LaunchWarnings;
     bool m_ShouldExit;
+    bool m_QuitHostRequested = false;
+    PlaylightMenu* m_Menu = nullptr;
 
     bool m_AsyncConnectionSuccess;
     int m_PortTestResults;

@@ -1,0 +1,9 @@
+singleton Theme 1.0 Theme.qml
+PLSurface 1.0 PLSurface.qml
+PLIcon 1.0 PLIcon.qml
+PLText 1.0 PLText.qml
+PLButton 1.0 PLButton.qml
+PLCard 1.0 PLCard.qml
+PLRow 1.0 PLRow.qml
+PLSheet 1.0 PLSheet.qml
+PLPrompt 1.0 PLPrompt.qml

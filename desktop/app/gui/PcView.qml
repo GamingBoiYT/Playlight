@@ -1,430 +1,227 @@
-import QtQuick 2.9
-import QtQuick.Controls 2.2
-import QtQuick.Layouts 1.3
+import QtQuick 2.15
+import QtQuick.Controls 2.15
 
 import ComputerModel 1.0
-
 import ComputerManager 1.0
 import StreamingPreferences 1.0
-import SystemProperties 1.0
-import SdlGamepadKeyNavigation 1.0
+import Playlight 1.0
 
-CenteredGridView {
-    property ComputerModel computerModel : createModel()
+import "pl"
 
+Item {
     id: pcGrid
-    focus: true
-    activeFocusOnTab: true
-    topMargin: 20
-    bottomMargin: 5
-    cellWidth: 310; cellHeight: 330;
     objectName: qsTr("Computers")
 
-    Component.onCompleted: {
-        // Don't show any highlighted item until interacting with them.
-        // We do this here instead of onActivated to avoid losing the user's
-        // selection when backing out of a different page of the app.
-        currentIndex = -1
-    }
+    property ComputerModel computerModel: createModel()
 
-    // Note: Any initialization done here that is critical for streaming must
-    // also be done in CliStartStreamSegue.qml, since this code does not run
-    // for command-line initiated streams.
     StackView.onActivated: {
-        // Setup signals on CM
         ComputerManager.computerAddCompleted.connect(addComplete)
-
-        // Highlight the first item if a gamepad is connected
-        if (currentIndex === -1 && SdlGamepadKeyNavigation.getConnectedGamepads() > 0) {
-            currentIndex = 0
-        }
+        focusFirst()
     }
+    StackView.onDeactivating: ComputerManager.computerAddCompleted.disconnect(addComplete)
 
-    StackView.onDeactivating: {
-        ComputerManager.computerAddCompleted.disconnect(addComplete)
-    }
-
-    function pairingComplete(error)
-    {
-        // Ignore stale pairing completions if the dialog was already cancelled
-        if (!pairDialog.pairingInProgress) {
-            return
-        }
-
-        // Close the PIN dialog
-        pairDialog.close()
-
-        // Display a failed dialog if we got an error
-        if (error !== undefined) {
-            errorDialog.text = error
-            errorDialog.helpText = ""
-            errorDialog.open()
-        }
-    }
-
-    function addComplete(success, detectedPortBlocking)
-    {
-        if (!success) {
-            errorDialog.text = qsTr("Unable to connect to the specified PC.")
-
-            if (detectedPortBlocking) {
-                errorDialog.text += "\n\n" + qsTr("This PC's Internet connection is blocking Moonlight. Streaming over the Internet may not work while connected to this network.")
-                errorDialog.helpText = ""
-            }
-            else {
-                errorDialog.helpText = qsTr("Click the Help button for possible solutions.")
-            }
-
-            errorDialog.open()
-        }
-    }
-
-    function createModel()
-    {
+    function createModel() {
         var model = Qt.createQmlObject('import ComputerModel 1.0; ComputerModel {}', pcGrid, '')
         model.initialize(ComputerManager)
         model.pairingCompleted.connect(pairingComplete)
-        model.connectionTestCompleted.connect(testConnectionDialog.connectionTestComplete)
+        model.connectionTestCompleted.connect(testComplete)
         return model
     }
 
-    Row {
+    function focusFirst() {
+        var card = cards.itemAt(0)
+        if (card) card.focusPrimary()
+    }
+
+    function pairingComplete(error) {
+        if (!pairing.visible) return
+        pairing.close()
+        if (error !== undefined) notice.ask(qsTr("Pairing failed"), error, qsTr("OK"), null)
+    }
+
+    function addComplete(success, detectedPortBlocking) {
+        if (!success) notice.ask(qsTr("Couldn't find that PC"),
+                                 qsTr("Check the address, and that the PC is on and running Vibepollo, Apollo or Sunshine."),
+                                 qsTr("OK"), null)
+    }
+
+    function testComplete(result, blockedPorts) {
+        notice.ask(qsTr("Network test"),
+                   result === 0 ? qsTr("Nothing on this network appears to be blocking streaming.")
+                   : result === -1 ? qsTr("The test couldn't run. Check the internet connection.")
+                   : qsTr("These ports look blocked:") + "\n" + blockedPorts, qsTr("OK"), null)
+    }
+
+    function openApps(uuid, name, autoStart) {
+        if (pcGrid.StackView.status !== StackView.Active) return
+        stackView.push("qrc:/gui/AppView.qml", {"computerUuid": uuid, "objectName": name, "autoStart": autoStart || 0})
+    }
+
+    function pair(index) {
+        var pin = computerModel.generatePinString()
+        computerModel.pairComputer(index, pin)
+        pairing.ask(qsTr("Pair this computer"),
+                    qsTr("On the PC, open the Vibepollo (or Sunshine) page, go to PIN and enter:") + "\n\n"
+                    + pin.split("").join("  ") + "\n\n" + qsTr("This window closes by itself."),
+                    qsTr("Hide"), null)
+    }
+
+    function wake(index, wakeable) {
+        if (Playlight.link("wake") !== "") Playlight.openLink("wake", qsTr("Wake signal sent. Give the PC about a minute."))
+        else if (wakeable) computerModel.wakeComputer(index)
+        else window.toast(qsTr("Add a Wake PC link in Settings, or connect to the PC once while it is on."))
+    }
+
+    function switchMode(key, title) {
+        if (Playlight.link(key) === "") {
+            window.toast(qsTr("This button has no link yet. Add one in Settings."))
+            return
+        }
+        notice.ask(qsTr("Switch to %1?").arg(title),
+                   qsTr("This runs your %1 link. If it switches users on the PC, anything open there is closed.").arg(title),
+                   qsTr("Switch"), function() { Playlight.openLink(key, qsTr("Switching the PC…")) })
+    }
+
+    function options(pc) {
+        var names = [qsTr("Open apps"), qsTr("Wake PC"), qsTr("Game Mode"), qsTr("Work Mode"),
+                     qsTr("Rename"), qsTr("Test network"), qsTr("Details"), qsTr("Remove")]
+        sheet.pick(pc.name, names, -1, function(i) {
+            if (i === 0) openApps(pc.uuid, pc.name)
+            else if (i === 1) wake(pc.row, pc.wakeable)
+            else if (i === 2) switchMode("game", qsTr("Game Mode"))
+            else if (i === 3) switchMode("work", qsTr("Work Mode"))
+            else if (i === 4) notice.askText(qsTr("New name"), pc.name, qsTr("Save"), function(value) {
+                if (value) computerModel.renameComputer(pc.uuid, value)
+            })
+            else if (i === 5) computerModel.testConnectionForComputer(pc.row)
+            else if (i === 6) notice.ask(pc.name, pc.details, qsTr("OK"), null)
+            else remove(pc)
+        })
+    }
+
+    function remove(pc) {
+        notice.ask(qsTr("Remove %1?").arg(pc.name), qsTr("You can add it again with the + button."),
+                   qsTr("Remove"), function() { computerModel.deleteComputer(pc.uuid) })
+    }
+
+    Column {
         anchors.centerIn: parent
-        spacing: 5
-        visible: pcGrid.count === 0
-
-        BusyIndicator {
-            id: searchSpinner
-            visible: StreamingPreferences.enableMdns
-            running: visible
-        }
-
-        Label {
-            height: searchSpinner.height
-            elide: Label.ElideRight
-            text: StreamingPreferences.enableMdns ? qsTr("Searching for compatible hosts on your local network...")
-                                                  : qsTr("Automatic PC discovery is disabled. Add your PC manually.")
-            font.pointSize: 20
-            verticalAlignment: Text.AlignVCenter
-            wrapMode: Text.Wrap
-        }
+        spacing: Theme.px(24)
+        visible: cards.count === 0
+        PLText { text: qsTr("Looking for your computer…"); size: 34; font.weight: Font.DemiBold; anchors.horizontalCenter: parent.horizontalCenter }
+        PLText { text: qsTr("Keep the PC on and on the same network, or press + to type its address."); size: 24; color: Theme.text2; anchors.horizontalCenter: parent.horizontalCenter }
     }
 
-    model: computerModel
+    Flickable {
+        anchors.fill: parent
+        contentWidth: Math.max(width, row.width + Theme.px(160))
+        boundsBehavior: Flickable.StopAtBounds
 
-    delegate: NavigableItemDelegate {
-        width: 300; height: 320;
-        grid: pcGrid
+        Row {
+            id: row
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.verticalCenterOffset: -Theme.px(40)
+            x: Math.max(Theme.px(80), (pcGrid.width - width) / 2)
+            spacing: Theme.px(48)
 
-        property alias pcContextMenu : pcContextMenuLoader.item
+            Repeater {
+                id: cards
+                model: computerModel
+                onItemAdded: function(index, item) { if (index === 0) Qt.callLater(pcGrid.focusFirst) }
 
-        Image {
-            id: pcIcon
-            anchors.horizontalCenter: parent.horizontalCenter
-            source: "qrc:/res/desktop_windows-48px.svg"
-            sourceSize {
-                width: 200
-                height: 200
-            }
-        }
+                PLCard {
+                    id: card
+                    width: Theme.px(1024)
+                    height: Theme.px(400)
 
-        Image {
-            // TODO: Tooltip
-            id: stateIcon
-            anchors.horizontalCenter: pcIcon.horizontalCenter
-            anchors.verticalCenter: pcIcon.verticalCenter
-            anchors.verticalCenterOffset: !model.online ? -18 : -16
-            visible: !model.statusUnknown && (!model.online || !model.paired)
-            source: !model.online ? "qrc:/res/warning_FILL1_wght300_GRAD200_opsz24.svg" : "qrc:/res/baseline-lock-24px.svg"
-            sourceSize {
-                width: !model.online ? 75 : 70
-                height: !model.online ? 75 : 70
-            }
-        }
+                    readonly property var pc: ({ "row": index, "uuid": model.uuid, "name": model.name,
+                                                 "wakeable": model.wakeable, "details": model.details })
+                    readonly property bool ready: model.online && model.paired
+                    readonly property bool resumable: ready && (model.runningGame > 0 || Playlight.lastAppId(model.uuid) > 0)
 
-        BusyIndicator {
-            id: statusUnknownSpinner
-            anchors.horizontalCenter: pcIcon.horizontalCenter
-            anchors.verticalCenter: pcIcon.verticalCenter
-            anchors.verticalCenterOffset: -15
-            width: 75
-            height: 75
-            visible: model.statusUnknown
-            running: visible
-        }
+                    function focusPrimary() { primary.forceActiveFocus(Qt.TabFocus) }
 
-        Label {
-            id: pcNameText
-            text: model.name
-            textFormat: Text.PlainText
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.RightButton
+                        onClicked: pcGrid.options(card.pc)
+                    }
+                    Keys.onMenuPressed: pcGrid.options(card.pc)
 
-            width: parent.width
-            anchors.top: pcIcon.bottom
-            anchors.bottom: parent.bottom
-            font.pointSize: 30
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            elide: Text.ElideRight
-        }
+                    Item {
+                        id: tile
+                        x: Theme.px(48); y: Theme.px(48)
+                        width: Theme.px(302); height: Theme.px(302)
+                        PLSurface { color: Theme.control; radius: Theme.px(32) }
+                        PLIcon { name: "desktop_tower"; size: Theme.px(168); anchors.centerIn: parent }
+                    }
 
-        // Display a tooltip with the full name if it's truncated
-        ToolTip.text: model.name
-        ToolTip.delay: 1000
-        ToolTip.timeout: 5000
-        ToolTip.visible: (hovered || highlighted) && pcNameText.truncated
-
-        Loader {
-            id: pcContextMenuLoader
-            asynchronous: true
-            sourceComponent: NavigableMenu {
-                id: pcContextMenu
-                initiator: pcContextMenuLoader.parent
-                MenuItem {
-                    text: qsTr("PC Status: %1").arg(model.online ? qsTr("Online") : qsTr("Offline"))
-                    font.bold: true
-                    enabled: false
-                }
-                NavigableMenuItem {
-                    text: qsTr("View All Apps")
-                    onTriggered: {
-                        if (pcGrid.StackView.status !== StackView.Active) {
-                            return
+                    Column {
+                        anchors { left: tile.right; leftMargin: Theme.px(48); right: parent.right; rightMargin: Theme.px(48); top: tile.top }
+                        spacing: Theme.px(18)
+                        PLText { text: model.name; size: 52; font.weight: Font.DemiBold; width: parent.width }
+                        Row {
+                            spacing: Theme.px(14)
+                            Rectangle {
+                                width: Theme.px(12); height: width; radius: width / 2
+                                color: model.online ? Theme.ok : Theme.off
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            PLText {
+                                text: model.statusUnknown ? qsTr("Checking…") : !model.online ? qsTr("Offline")
+                                      : !model.paired ? qsTr("Online · not paired yet")
+                                      : model.runningGame > 0 ? qsTr("Online · running now") : qsTr("Online")
+                                size: 25; color: Theme.text2
+                            }
                         }
-
-                        var component = Qt.createComponent("AppView.qml")
-                        stackView.push(component, {"computerUuid": model.uuid, "objectName": model.name, "showHiddenGames": true})
+                        PLText {
+                            text: Playlight.lastAppName(model.uuid) !== "" ? qsTr("Last played: %1").arg(Playlight.lastAppName(model.uuid))
+                                                                           : qsTr("Right-click or press Menu for more options")
+                            size: 25; color: Theme.text2; width: parent.width
+                        }
                     }
-                    visible: model.online && model.paired
-                }
-                NavigableMenuItem {
-                    text: qsTr("Wake PC")
-                    onTriggered: computerModel.wakeComputer(index)
-                    visible: !model.online && model.wakeable
-                }
-                NavigableMenuItem {
-                    text: qsTr("Test Network")
-                    onTriggered: {
-                        computerModel.testConnectionForComputer(index)
-                        testConnectionDialog.open()
+
+                    Row {
+                        anchors { left: tile.right; leftMargin: Theme.px(48); right: parent.right; rightMargin: Theme.px(48); bottom: tile.bottom }
+                        spacing: Theme.px(24)
+                        PLButton {
+                            id: primary
+                            width: (parent.width - parent.spacing) / 2
+                            primary: true
+                            icon: card.ready ? "play" : model.online ? "check" : "power"
+                            label: card.ready ? (card.resumable ? qsTr("Resume") : qsTr("Open"))
+                                              : model.online ? qsTr("Pair") : qsTr("Wake PC")
+                            onClicked: {
+                                if (card.ready && model.runningGame > 0) {
+                                    var session = computerModel.createSessionForCurrentGame(index)
+                                    if (session) {
+                                        stackView.push("qrc:/gui/StreamSegue.qml",
+                                                       {"appName": Playlight.lastAppName(model.uuid) || model.name,
+                                                        "session": session, "isResume": true})
+                                    }
+                                }
+                                else if (card.ready) pcGrid.openApps(model.uuid, model.name, Playlight.lastAppId(model.uuid))
+                                else if (model.online) pcGrid.pair(index)
+                                else pcGrid.wake(index, model.wakeable)
+                            }
+                        }
+                        PLButton {
+                            width: (parent.width - parent.spacing) / 2
+                            icon: card.ready ? "squares_four" : model.online ? "x" : "game_controller"
+                            label: card.ready ? qsTr("All apps") : model.online ? qsTr("Remove") : qsTr("Game Mode")
+                            onClicked: {
+                                if (card.ready) pcGrid.openApps(model.uuid, model.name)
+                                else if (model.online) pcGrid.remove(card.pc)
+                                else pcGrid.switchMode("game", qsTr("Game Mode"))
+                            }
+                        }
                     }
                 }
-
-                NavigableMenuItem {
-                    text: qsTr("Rename PC")
-                    onTriggered: {
-                        renamePcDialog.pcUuid = model.uuid
-                        renamePcDialog.originalName = model.name
-                        renamePcDialog.open()
-                    }
-                }
-                NavigableMenuItem {
-                    text: qsTr("Delete PC")
-                    onTriggered: {
-                        deletePcDialog.pcUuid = model.uuid
-                        deletePcDialog.pcName = model.name
-                        deletePcDialog.open()
-                    }
-                }
-                NavigableMenuItem {
-                    text: qsTr("View Details")
-                    onTriggered: {
-                        showPcDetailsDialog.pcDetails = model.details
-                        showPcDetailsDialog.open()
-                    }
-                }
-            }
-        }
-
-        onClicked: {
-            if (pcGrid.StackView.status !== StackView.Active) {
-                return
-            }
-
-            if (model.online) {
-                if (!model.serverSupported) {
-                    errorDialog.text = qsTr("The version of GeForce Experience on %1 is not supported by this build of Moonlight. You must update Moonlight to stream from %1.").arg(model.name)
-                    errorDialog.helpText = ""
-                    errorDialog.open()
-                }
-                else if (model.paired) {
-                    // go to game view
-                    var component = Qt.createComponent("AppView.qml")
-                    stackView.push(component, {"computerUuid": model.uuid, "objectName": model.name})
-                }
-                else if (!pairDialog.pairingInProgress) {
-                    var pin = computerModel.generatePinString()
-
-                    // Kick off pairing in the background
-                    computerModel.pairComputer(index, pin)
-
-                    // Display the pairing dialog
-                    pairDialog.pin = pin
-                    pairDialog.open()
-                }
-            } else if (!model.online) {
-                // Using open() here because it may be activated by keyboard
-                pcContextMenu.open()
-            }
-        }
-
-        onPressAndHold: {
-            // popup() ensures the menu appears under the mouse cursor
-            if (pcContextMenu.popup) {
-                pcContextMenu.popup()
-            }
-            else {
-                // Qt 5.9 doesn't have popup()
-                pcContextMenu.open()
-            }
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            acceptedButtons: Qt.RightButton;
-            onClicked: {
-                parent.pressAndHold()
-            }
-        }
-
-        Keys.onMenuPressed: {
-            // We must use open() here so the menu is positioned on
-            // the ItemDelegate and not where the mouse cursor is
-            pcContextMenu.open()
-        }
-
-        Keys.onDeletePressed: {
-            deletePcDialog.pcUuid = model.uuid
-            deletePcDialog.pcName = model.name
-            deletePcDialog.open()
-        }
-    }
-
-    ErrorMessageDialog {
-        id: errorDialog
-
-        // Using Setup-Guide here instead of Troubleshooting because it's likely that users
-        // will arrive here by forgetting to enable GameStream or not forwarding ports.
-        helpUrl: "https://github.com/moonlight-stream/moonlight-docs/wiki/Setup-Guide"
-    }
-
-    NavigableMessageDialog {
-        id: pairDialog
-        closePolicy: Popup.CloseOnEscape
-
-        // don't allow edits to the rest of the window while open
-        property string pin : "0000"
-        property bool pairingInProgress : false
-        text:qsTr("Please enter %1 on your host PC. This dialog will close when pairing is completed.").arg(pin)+"\n\n"+
-             qsTr("If your host PC is running Sunshine, navigate to the Sunshine web UI to enter the PIN.")
-        standardButtons: Dialog.Cancel
-        onAboutToShow: {
-            pairingInProgress = true
-        }
-        onAboutToHide: {
-            pairingInProgress = false
-        }
-        onRejected: {
-            // FIXME: We should interrupt pairing here
-        }
-    }
-
-    NavigableMessageDialog {
-        id: deletePcDialog
-        // don't allow edits to the rest of the window while open
-        property string pcUuid : ""
-        property string pcName : ""
-        text: qsTr("Are you sure you want to remove '%1'?").arg(pcName)
-        standardButtons: Dialog.Yes | Dialog.No
-
-        onAccepted: {
-            computerModel.deleteComputer(pcUuid)
-        }
-    }
-
-    NavigableMessageDialog {
-        id: testConnectionDialog
-        closePolicy: Popup.CloseOnEscape
-        standardButtons: Dialog.Ok
-
-        onAboutToShow: {
-            testConnectionDialog.text = qsTr("Moonlight is testing your network connection to determine if any required ports are blocked.") + "\n\n" + qsTr("This may take a few seconds…")
-            showSpinner = true
-        }
-
-        function connectionTestComplete(result, blockedPorts)
-        {
-            if (result === -1) {
-                text = qsTr("The network test could not be performed because none of Moonlight's connection testing servers were reachable from this PC. Check your Internet connection or try again later.")
-                imageSrc = "qrc:/res/baseline-warning-24px.svg"
-            }
-            else if (result === 0) {
-                text = qsTr("This network does not appear to be blocking Moonlight. If you still have trouble connecting, check your PC's firewall settings.") + "\n\n" + qsTr("If you are trying to stream over the Internet, install the Moonlight Internet Hosting Tool on your gaming PC and run the included Internet Streaming Tester to check your gaming PC's Internet connection.")
-                imageSrc = "qrc:/res/baseline-check_circle_outline-24px.svg"
-            }
-            else {
-                text = qsTr("Your PC's current network connection seems to be blocking Moonlight. Streaming over the Internet may not work while connected to this network.") + "\n\n" + qsTr("The following network ports were blocked:") + "\n"
-                text += blockedPorts
-                imageSrc = "qrc:/res/baseline-error_outline-24px.svg"
-            }
-
-            // Stop showing the spinner and show the image instead
-            showSpinner = false
-        }
-    }
-
-    NavigableDialog {
-        id: renamePcDialog
-        property string label: qsTr("Enter the new name for this PC:")
-        property string originalName
-        property string pcUuid : ""
-
-        standardButtons: Dialog.Ok | Dialog.Cancel
-
-        onOpened: {
-            // Force keyboard focus on the textbox so keyboard navigation works
-            editText.forceActiveFocus()
-        }
-
-        onClosed: {
-            editText.clear()
-        }
-
-        onAccepted: {
-            if (editText.text) {
-                computerModel.renameComputer(pcUuid, editText.text)
-            }
-        }
-
-        ColumnLayout {
-            Label {
-                text: renamePcDialog.label
-                font.bold: true
-            }
-
-            TextField {
-                id: editText
-                placeholderText: renamePcDialog.originalName
-                Layout.fillWidth: true
-                focus: true
-
-                Keys.onReturnPressed: {
-                    renamePcDialog.accept()
-                }
-
-                Keys.onEnterPressed: {
-                    renamePcDialog.accept()
-                }
             }
         }
     }
 
-    NavigableMessageDialog {
-        id: showPcDetailsDialog
-        property string pcDetails : "";
-        text: showPcDetailsDialog.pcDetails
-        imageSrc: "qrc:/res/baseline-help_outline-24px.svg"
-        standardButtons: Dialog.Ok
-    }
-
-    ScrollBar.vertical: ScrollBar {}
+    PLSheet { id: sheet }
+    PLPrompt { id: notice; cancel: confirm === qsTr("OK") ? "" : qsTr("Cancel") }
+    PLPrompt { id: pairing; cancel: "" }
 }

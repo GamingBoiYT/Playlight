@@ -192,6 +192,8 @@ public:
 
     void raiseAllKeys();
 
+    void releaseAllGamepads();
+
     void releaseAllEmulatedMouseButtons();
 
     void notifyMouseLeave();

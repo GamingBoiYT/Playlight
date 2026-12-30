@@ -2,10 +2,10 @@ QT += core quick network quickcontrols2 svg
 CONFIG += c++17
 
 unix:!macx {
-    TARGET = moonlight
+    TARGET = playlight
 } else {
     # On macOS, this is the name displayed in the global menu bar
-    TARGET = Moonlight
+    TARGET = Playlight
 }
 
 include(../globaldefs.pri)
@@ -166,6 +166,9 @@ macx {
 }
 
 SOURCES += \
+    playlight/playlight.cpp \
+    playlight/squircle.cpp \
+    streaming/playlightmenu.cpp \
     backend/nvaddress.cpp \
     backend/nvapp.cpp \
     cli/pair.cpp \
@@ -207,6 +210,9 @@ SOURCES += \
     wm.cpp
 
 HEADERS += \
+    playlight/playlight.h \
+    playlight/squircle.h \
+    streaming/playlightmenu.h \
     SDL_compat.h \
     backend/nvaddress.h \
     backend/nvapp.h \
@@ -558,10 +564,10 @@ unix:!macx: {
     INSTALLS += target desktop icons appstream
 }
 win32 {
-    RC_ICONS = moonlight.ico
-    QMAKE_TARGET_COMPANY = Moonlight Game Streaming Project
-    QMAKE_TARGET_DESCRIPTION = Moonlight Game Streaming Client
-    QMAKE_TARGET_PRODUCT = Moonlight
+    RC_ICONS = playlight.ico
+    QMAKE_TARGET_COMPANY = Playlight
+    QMAKE_TARGET_DESCRIPTION = Playlight
+    QMAKE_TARGET_PRODUCT = Playlight
 
     CONFIG -= embed_manifest_exe
     QMAKE_LFLAGS += /MANIFEST:embed /MANIFESTINPUT:$${PWD}/Moonlight.exe.manifest
@@ -573,7 +579,7 @@ macx {
 
     QMAKE_INFO_PLIST = $$OUT_PWD/Info.plist
 
-    APP_BUNDLE_RESOURCES.files = moonlight.icns
+    APP_BUNDLE_RESOURCES.files = playlight.icns
     APP_BUNDLE_RESOURCES.path = Contents/Resources
 
     APP_BUNDLE_PLIST.files = $$OUT_PWD/Info.plist
@@ -593,3 +599,4 @@ macx {
 
 VERSION = "$$cat(version.txt)"
 DEFINES += VERSION_STR=\\\"$$cat(version.txt)\\\"
+DEFINES += PLAYLIGHT_VERSION=\\\"$$cat(version.txt)\\\"

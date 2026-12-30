@@ -8,3 +8,4 @@ private.properties
 *.apk
 *.ipa
 .DS_Store
+desktop/build/

@@ -1,4 +1,5 @@
 #include "session.h"
+#include "playlightmenu.h"
 #include "settings/streamingpreferences.h"
 #include "streaming/streamutils.h"
 #include "backend/richpresencemanager.h"
@@ -633,6 +634,8 @@ Session::~Session()
 {
     // NB: This may not get destroyed for a long time! Don't put any non-trivial cleanup here.
     // Use Session::exec() or DeferredSessionCleanupTask instead.
+
+    delete m_Menu;
 
     SDL_DestroyMutex(m_DecoderLock);
 }
@@ -1347,7 +1350,7 @@ private:
         // Only quit the running app if our session terminated gracefully
         bool shouldQuit =
                 !m_Session->m_UnexpectedTermination &&
-                m_Session->m_Preferences->quitAppAfter;
+                (m_Session->m_Preferences->quitAppAfter || m_Session->m_QuitHostRequested);
 
         // The video decoder must already be destroyed, since it could
         // try to interact with APIs that can only be called between
@@ -2173,6 +2176,9 @@ void Session::exec()
 
     // Hijack this thread to be the SDL main thread. We have to do this
     // because we want to suspend all Qt processing until the stream is over.
+    delete m_Menu;
+    m_Menu = new PlaylightMenu(this);
+
     SDL_Event event;
     for (;;) {
 #if SDL_VERSION_ATLEAST(2, 0, 18) && !defined(STEAM_LINK)
@@ -2206,6 +2212,10 @@ void Session::exec()
             continue;
         }
 #endif
+        if (m_Menu->handleEvent(event)) {
+            continue;
+        }
+
         switch (event.type) {
         case SDL_QUIT:
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,

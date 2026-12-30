@@ -64,6 +64,13 @@ std::string OverlayManager::getOverlayText(OverlayType type)
 void OverlayManager::updateOverlayText(OverlayType type, const char* text)
 {
     QMutexLocker lock(&m_OverlayLock);
+
+    if (m_MenuShown && type == OverlayStatusUpdate) {
+        // Keep it for when the menu closes
+        SDL_utf8strlcpy(m_StatusText, text, sizeof(m_StatusText));
+        return;
+    }
+
     SDL_utf8strlcpy(m_Overlays[type].text, text, sizeof(m_Overlays[0].text));
 
     // Only update the overlay state if it's enabled. If it's not enabled,
@@ -88,6 +95,15 @@ SDL_Surface* OverlayManager::getUpdatedOverlaySurface(OverlayType type)
 void OverlayManager::setOverlayState(OverlayType type, bool enabled)
 {
     QMutexLocker lock(&m_OverlayLock);
+
+    if (m_MenuShown && type == OverlayStatusUpdate) {
+        m_StatusWasEnabled = enabled;
+        if (!enabled) {
+            m_StatusText[0] = 0;
+        }
+        return;
+    }
+
     bool stateChanged = m_Overlays[type].enabled.load(std::memory_order_relaxed) != enabled;
 
     m_Overlays[type].enabled.store(enabled, std::memory_order_release);
@@ -105,6 +121,39 @@ void OverlayManager::setOverlayState(OverlayType type, bool enabled)
 SDL_Color OverlayManager::getOverlayColor(OverlayType type)
 {
     return m_Overlays[type].color;
+}
+
+void OverlayManager::setMenuSurface(SDL_Surface* surface, const char* text)
+{
+    QMutexLocker lock(&m_OverlayLock);
+    auto& status = m_Overlays[OverlayStatusUpdate];
+
+    if (surface == nullptr) {
+        if (!m_MenuShown) {
+            return;
+        }
+        m_MenuShown = false;
+        SDL_utf8strlcpy(status.text, m_StatusText, sizeof(status.text));
+        status.enabled.store(m_StatusWasEnabled, std::memory_order_release);
+        notifyOverlayUpdatedLocked(OverlayStatusUpdate);
+        return;
+    }
+
+    if (!m_MenuShown) {
+        m_MenuShown = true;
+        m_StatusWasEnabled = status.enabled.load(std::memory_order_relaxed);
+        SDL_utf8strlcpy(m_StatusText, status.text, sizeof(m_StatusText));
+    }
+    SDL_utf8strlcpy(status.text, text, sizeof(status.text));
+    status.enabled.store(true, std::memory_order_release);
+
+    SDL_Surface* old = (SDL_Surface*)SDL_AtomicSetPtr((void**)&status.surface, surface);
+    if (old != nullptr) {
+        SDL_FreeSurface(old);
+    }
+    if (m_Renderer != nullptr) {
+        m_Renderer->notifyOverlayUpdated(OverlayStatusUpdate);
+    }
 }
 
 void OverlayManager::setOverlayRenderer(IOverlayRenderer* renderer)

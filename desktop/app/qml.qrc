@@ -19,5 +19,16 @@
         <file>gui/NavigableDialog.qml</file>
         <file>gui/CenteredGridView.qml</file>
         <file>gui/CliPair.qml</file>
+        <file>gui/pl/qmldir</file>
+        <file>gui/pl/Theme.qml</file>
+        <file>gui/pl/Icons.js</file>
+        <file>gui/pl/PLSurface.qml</file>
+        <file>gui/pl/PLIcon.qml</file>
+        <file>gui/pl/PLText.qml</file>
+        <file>gui/pl/PLButton.qml</file>
+        <file>gui/pl/PLCard.qml</file>
+        <file>gui/pl/PLRow.qml</file>
+        <file>gui/pl/PLSheet.qml</file>
+        <file>gui/pl/PLPrompt.qml</file>
     </qresource>
 </RCC>

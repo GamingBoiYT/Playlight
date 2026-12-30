@@ -39,6 +39,8 @@
 - (NSURLRequest*) newHttpServerInfoRequest;
 - (NSURLRequest*) newLaunchOrResumeRequest:(NSString*)verb config:(StreamConfiguration*)config;
 - (NSURLRequest*) newQuitAppRequest;
+// Apollo and Vibepollo can change bitrate during a stream; other hosts answer with an error
+- (NSURLRequest*) newBitrateRequest:(int)kbps;
 - (NSURLRequest*) newAppAssetRequestWithAppId:(NSString*)appId;
 - (void) executeRequestSynchronously:(HttpRequest*)request;
 - (NSData*) executeRawRequestWithPath:(NSString*)path

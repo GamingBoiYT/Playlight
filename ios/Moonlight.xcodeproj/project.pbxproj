@@ -7,6 +7,14 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A50000000000000000000003 /* PLUI.m in Sources */ = {isa = PBXBuildFile; fileRef = A50000000000000000000002 /* PLUI.m */; };
+		A50000000000000000000006 /* PLHomeView.m in Sources */ = {isa = PBXBuildFile; fileRef = A50000000000000000000005 /* PLHomeView.m */; };
+		A50000000000000000000009 /* PLSettingsViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = A50000000000000000000008 /* PLSettingsViewController.m */; };
+		A5000000000000000000000C /* PLStreamMenu.m in Sources */ = {isa = PBXBuildFile; fileRef = A5000000000000000000000B /* PLStreamMenu.m */; };
+		A5000000000000000000000E /* inter_400.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A5000000000000000000000D /* inter_400.ttf */; };
+		A50000000000000000000010 /* inter_500.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A5000000000000000000000F /* inter_500.ttf */; };
+		A50000000000000000000012 /* inter_600.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A50000000000000000000011 /* inter_600.ttf */; };
+		A50000000000000000000014 /* inter_700.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A50000000000000000000013 /* inter_700.ttf */; };
 		693B3A9B218638CD00982F7B /* Settings.bundle in Resources */ = {isa = PBXBuildFile; fileRef = 693B3A9A218638CD00982F7B /* Settings.bundle */; };
 		98181BED2791281100E43572 /* CoreMotion.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 98181BEC2791281100E43572 /* CoreMotion.framework */; };
 		9819CC14254F107A008A7C8E /* RelativeTouchHandler.m in Sources */ = {isa = PBXBuildFile; fileRef = 9819CC13254F107A008A7C8E /* RelativeTouchHandler.m */; };
@@ -199,6 +207,18 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A50000000000000000000001 /* PLUI.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = PLUI.h; sourceTree = "<group>"; };
+		A50000000000000000000002 /* PLUI.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = PLUI.m; sourceTree = "<group>"; };
+		A50000000000000000000004 /* PLHomeView.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = PLHomeView.h; sourceTree = "<group>"; };
+		A50000000000000000000005 /* PLHomeView.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = PLHomeView.m; sourceTree = "<group>"; };
+		A50000000000000000000007 /* PLSettingsViewController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = PLSettingsViewController.h; sourceTree = "<group>"; };
+		A50000000000000000000008 /* PLSettingsViewController.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = PLSettingsViewController.m; sourceTree = "<group>"; };
+		A5000000000000000000000A /* PLStreamMenu.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = PLStreamMenu.h; sourceTree = "<group>"; };
+		A5000000000000000000000B /* PLStreamMenu.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = PLStreamMenu.m; sourceTree = "<group>"; };
+		A5000000000000000000000D /* inter_400.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = inter_400.ttf; sourceTree = "<group>"; };
+		A5000000000000000000000F /* inter_500.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = inter_500.ttf; sourceTree = "<group>"; };
+		A50000000000000000000011 /* inter_600.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = inter_600.ttf; sourceTree = "<group>"; };
+		A50000000000000000000013 /* inter_700.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = inter_700.ttf; sourceTree = "<group>"; };
 		566E9D2B2770B23A00EF7BFE /* Moonlight v1.7.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = "Moonlight v1.7.xcdatamodel"; sourceTree = "<group>"; };
 		693B3A9A218638CD00982F7B /* Settings.bundle */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.plug-in"; path = Settings.bundle; sourceTree = "<group>"; };
 		9803CCAB254F9EAF00EE185E /* ConnectionCallbacks.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ConnectionCallbacks.h; sourceTree = "<group>"; };
@@ -262,7 +282,7 @@
 		FB1D59961BBCCB6400F482CA /* ComputerScrollView.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = ComputerScrollView.m; sourceTree = "<group>"; };
 		FB1D59981BBCCD7E00F482CA /* AppCollectionView.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = AppCollectionView.h; sourceTree = "<group>"; };
 		FB1D59991BBCCD7E00F482CA /* AppCollectionView.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = AppCollectionView.m; sourceTree = "<group>"; };
-		FB290CEE19B2C406004C83CF /* Moonlight.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Moonlight.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FB290CEE19B2C406004C83CF /* Moonlight.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Playlight.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		FB290CF119B2C406004C83CF /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
 		FB290CF319B2C406004C83CF /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
 		FB290CF519B2C406004C83CF /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
@@ -403,6 +423,33 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		A50000000000000000000100 /* Playlight */ = {
+			isa = PBXGroup;
+			children = (
+				A50000000000000000000001 /* PLUI.h */,
+				A50000000000000000000002 /* PLUI.m */,
+				A50000000000000000000004 /* PLHomeView.h */,
+				A50000000000000000000005 /* PLHomeView.m */,
+				A50000000000000000000007 /* PLSettingsViewController.h */,
+				A50000000000000000000008 /* PLSettingsViewController.m */,
+				A5000000000000000000000A /* PLStreamMenu.h */,
+				A5000000000000000000000B /* PLStreamMenu.m */,
+				A50000000000000000000101 /* Fonts */,
+			);
+			path = Playlight;
+			sourceTree = "<group>";
+		};
+		A50000000000000000000101 /* Fonts */ = {
+			isa = PBXGroup;
+			children = (
+				A5000000000000000000000D /* inter_400.ttf */,
+				A5000000000000000000000F /* inter_500.ttf */,
+				A50000000000000000000011 /* inter_600.ttf */,
+				A50000000000000000000013 /* inter_700.ttf */,
+			);
+			path = Fonts;
+			sourceTree = "<group>";
+		};
 		98AB2E801CAD46830089BB98 /* Products */ = {
 			isa = PBXGroup;
 			children = (
@@ -473,6 +520,7 @@
 		FB290CF919B2C406004C83CF /* Moonlight */ = {
 			isa = PBXGroup;
 			children = (
+				A50000000000000000000100 /* Playlight */,
 				D4746EEA1CBC740C006FB401 /* Moonlight-Bridging-Header.h */,
 				FB89460419F646E200339C8A /* Crypto */,
 				FB89460919F646E200339C8A /* Input */,
@@ -884,6 +932,10 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A5000000000000000000000E /* inter_400.ttf in Resources */,
+				A50000000000000000000010 /* inter_500.ttf in Resources */,
+				A50000000000000000000012 /* inter_600.ttf in Resources */,
+				A50000000000000000000014 /* inter_700.ttf in Resources */,
 				FB290E7919B37D81004C83CF /* iPad.storyboard in Resources */,
 				FB290CFE19B2C406004C83CF /* InfoPlist.strings in Resources */,
 				FB290E7B19B38036004C83CF /* iPhone.storyboard in Resources */,
@@ -951,6 +1003,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A50000000000000000000003 /* PLUI.m in Sources */,
+				A50000000000000000000006 /* PLHomeView.m in Sources */,
+				A50000000000000000000009 /* PLSettingsViewController.m in Sources */,
+				A5000000000000000000000C /* PLStreamMenu.m in Sources */,
 				FB290D0719B2C406004C83CF /* Limelight.xcdatamodeld in Sources */,
 				9819CC22254F180F008A7C8E /* AbsoluteTouchHandler.m in Sources */,
 				9819CC14254F107A008A7C8E /* RelativeTouchHandler.m in Sources */,
@@ -1316,9 +1372,9 @@
 					"$(PROJECT_DIR)/libs/libexpat/lib/iOS-Sim",
 					"$(PROJECT_DIR)/libs/openssl/lib/iOS-Sim",
 				);
-				MARKETING_VERSION = 9.0.2;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.moonlight-stream.Moonlight";
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.gamingboiyt.playlight;
+				PRODUCT_NAME = Playlight;
 				PROVISIONING_PROFILE = "";
 				SKIP_INSTALL = NO;
 				SWIFT_OBJC_BRIDGING_HEADER = "Limelight/Input/Moonlight-Bridging-Header.h";
@@ -1372,9 +1428,9 @@
 					"$(PROJECT_DIR)/libs/libexpat/lib/iOS-Sim",
 					"$(PROJECT_DIR)/libs/openssl/lib/iOS-Sim",
 				);
-				MARKETING_VERSION = 9.0.2;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.moonlight-stream.Moonlight";
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.gamingboiyt.playlight;
+				PRODUCT_NAME = Playlight;
 				PROVISIONING_PROFILE = "";
 				SKIP_INSTALL = NO;
 				SWIFT_COMPILATION_MODE = wholemodule;

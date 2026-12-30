@@ -34,4 +34,11 @@
 - (void) updateCursorLocation:(CGPoint)location isMouse:(BOOL)isMouse;
 #endif
 
+// Used by the Playlight menu
+- (void)toggleKeyboard;
+#if !TARGET_OS_TV
+- (BOOL)onScreenButtonsShown;
+- (void)setOnScreenButtonsShown:(BOOL)shown;
+#endif
+
 @end

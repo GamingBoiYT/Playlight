@@ -7,6 +7,9 @@
 //
 
 #import "AppDelegate.h"
+#if !TARGET_OS_TV
+#import "PLUI.h"
+#endif
 #import "CryptoManager.h"
 #import "KeychainManager.h"
 #import "Settings+CoreDataClass.h"
@@ -388,6 +391,10 @@ static void liLogMessage(const char* format, ...)
 
     // Existing code reaches the window through the app delegate
     appDelegate.window = self.window;
+#if !TARGET_OS_TV
+    self.window.backgroundColor = [PLUI bg];
+    [PLUI applyTheme:self.window];
+#endif
     [self.window makeKeyAndVisible];
 }
 

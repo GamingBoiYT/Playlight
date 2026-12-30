@@ -17,12 +17,21 @@
 - (void) mousePresenceChanged;
 - (void) streamExitRequested;
 
+@optional
+// Start+Select was held, or a button was pressed while the Playlight menu is open
+- (void) streamMenuRequested;
+- (void) streamMenuNavigate:(NSInteger)nav;
+
 @end
 
 @interface ControllerSupport : NSObject
 
 -(id) initWithConfig:(StreamConfiguration*)streamConfig delegate:(id<ControllerSupportDelegate>)delegate;
 -(void) connectionEstablished;
+
+// While the menu is open, controller input moves around the menu instead of going to the PC
+-(void) setMenuOpen:(BOOL)open;
+-(void) enableOnScreenController;
 
 -(void) initAutoOnScreenControlMode:(OnScreenControls*)osc;
 -(void) cleanup;

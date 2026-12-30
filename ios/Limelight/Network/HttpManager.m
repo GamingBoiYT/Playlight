@@ -579,6 +579,22 @@
     return request;
 }
 
+- (NSURLRequest*) newBitrateRequest:(int)kbps {
+    if (![self ensureHttpsUrlPopulated:NO]) {
+        return nil;
+    }
+    
+    NSURLComponents* components = [self baseComponentsUsingHttps:YES];
+    components.path = @"/bitrate";
+    components.queryItems = @[
+        [NSURLQueryItem queryItemWithName:@"uniqueid" value:_uniqueId],
+        [NSURLQueryItem queryItemWithName:@"uuid" value:[[NSUUID UUID] UUIDString]],
+        [NSURLQueryItem queryItemWithName:@"bitrate" value:[NSString stringWithFormat:@"%d", kbps]]
+    ];
+    
+    return [self createRequestWithComponents:components timeout:SHORT_TIMEOUT_SEC];
+}
+
 - (NSURLRequest*) newQuitAppRequest {
     if (![self ensureHttpsUrlPopulated:NO]) {
         return nil;

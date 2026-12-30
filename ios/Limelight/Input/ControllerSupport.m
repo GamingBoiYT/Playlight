@@ -7,6 +7,7 @@
 //
 
 #import "ControllerSupport.h"
+#import "PLStreamMenu.h"
 #import "Controller.h"
 
 #import "OnScreenControls.h"
@@ -20,6 +21,8 @@
 static const double MOUSE_SPEED_DIVISOR = 1.25;
 
 @implementation ControllerSupport {
+    BOOL _menuOpen;
+    NSUInteger _menuHoldGeneration;
     id _controllerConnectObserver;
     id _controllerDisconnectObserver;
     id _mouseConnectObserver;
@@ -325,8 +328,99 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
     return (_multiController ? _controllerNumbers : 1) | (_oscEnabled ? 1 : 0);
 }
 
+-(BOOL) isHoldingMenuCombo:(Controller*)controller
+{
+    // Without a guide button, Start+Select has already been turned into the special button
+    return controller.lastButtonFlags == (PLAY_FLAG | BACK_FLAG) ||
+        ((controller.emulatingButtonFlags & EMULATING_SPECIAL) && (controller.lastButtonFlags & SPECIAL_FLAG));
+}
+
+-(void) watchForMenuHold:(Controller*)controller
+{
+    if (_menuOpen || controller.menuHoldPending || ![self isHoldingMenuCombo:controller] ||
+        ![_delegate respondsToSelector:@selector(streamMenuRequested)]) {
+        return;
+    }
+    
+    controller.menuHoldPending = YES;
+    NSUInteger generation = ++_menuHoldGeneration;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(600 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
+        controller.menuHoldPending = NO;
+        if (generation == self->_menuHoldGeneration && !self->_menuOpen && [self isHoldingMenuCombo:controller]) {
+            [self->_delegate streamMenuRequested];
+        }
+    });
+}
+
+-(void) navigateMenu:(Controller*)controller
+{
+    int buttons = controller.lastButtonFlags;
+    
+    // Treat the left stick like the D-pad
+    if (controller.lastLeftStickY > 20000) buttons |= UP_FLAG;
+    if (controller.lastLeftStickY < -20000) buttons |= DOWN_FLAG;
+    if (controller.lastLeftStickX > 20000) buttons |= RIGHT_FLAG;
+    if (controller.lastLeftStickX < -20000) buttons |= LEFT_FLAG;
+    
+    int pressed = buttons & ~controller.menuButtons;
+    controller.menuButtons = buttons;
+    
+    NSInteger nav;
+    if (pressed & UP_FLAG) nav = PLNavUp;
+    else if (pressed & DOWN_FLAG) nav = PLNavDown;
+    else if (pressed & LEFT_FLAG) nav = PLNavLeft;
+    else if (pressed & RIGHT_FLAG) nav = PLNavRight;
+    else if (pressed & A_FLAG) nav = PLNavSelect;
+    else if (pressed & B_FLAG) nav = PLNavBack;
+    else return;
+    
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self->_menuOpen) {
+            [self->_delegate streamMenuNavigate:nav];
+        }
+    });
+}
+
+-(void) enableOnScreenController
+{
+    _oscEnabled = YES;
+}
+
+-(void) setMenuOpen:(BOOL)open
+{
+    [_controllerStreamLock lock];
+    _menuOpen = open;
+    _menuHoldGeneration++;
+    
+    NSMutableArray<Controller*>* all = [NSMutableArray arrayWithArray:_controllers.allValues];
+    [all addObject:_oscController];
+    for (Controller* controller in all) {
+        if (open) {
+            controller.menuButtons = controller.lastButtonFlags;
+            controller.menuHoldPending = NO;
+            
+            // Let go of everything on the PC so nothing stays pressed behind the menu
+            if (controller.reportedArrival) {
+                LiSendMultiControllerEvent(_multiController ? controller.playerIndex : 0,
+                                           [self getActiveGamepadMask], 0, 0, 0, 0, 0, 0, 0);
+            }
+        }
+        else {
+            controller.ignoredButtons = controller.lastButtonFlags;
+        }
+    }
+    [_controllerStreamLock unlock];
+}
+
 -(void) updateFinished:(Controller*)controller
 {
+    if (_menuOpen) {
+        [self navigateMenu:controller];
+        return;
+    }
+    
+    [self watchForMenuHold:controller];
+    
     BOOL exitRequested = NO;
     
     [_controllerStreamLock lock];
@@ -357,6 +451,10 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
                 rightStickX = MAX_MAGNITUDE(rightStickX, controller.mergedWithController.lastRightStickX);
                 rightStickY = MAX_MAGNITUDE(rightStickY, controller.mergedWithController.lastRightStickY);
             }
+            
+            // Buttons that closed the menu stay hidden from the PC until released
+            controller.ignoredButtons &= controller.lastButtonFlags;
+            buttonFlags &= ~controller.ignoredButtons;
             
             // Player 1 is always present for OSC
             LiSendMultiControllerEvent(_multiController ? controller.playerIndex : 0, [self getActiveGamepadMask],
@@ -595,6 +693,15 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
             LB_FLAG | RB_FLAG | LS_CLK_FLAG | RS_CLK_FLAG | A_FLAG | B_FLAG | X_FLAG | Y_FLAG;
     }
 
+    // Playlight setting: which kind of controller the PC should see
+    NSInteger padType = [[NSUserDefaults standardUserDefaults] integerForKey:@"playlight.padType"];
+    if (padType == 1) {
+        type = LI_CTYPE_XBOX;
+    }
+    else if (padType == 2) {
+        type = LI_CTYPE_PS;
+    }
+    
     // Report the new controller to the host
     // NB: This will fail if the connection hasn't been fully established yet
     // and we will try again later.

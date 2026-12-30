@@ -37,6 +37,12 @@
 static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
 #endif
 
+#if !TARGET_OS_TV
+#import "PLUI.h"
+#import "PLStreamMenu.h"
+#import "HttpManager.h"
+#endif
+
 @implementation StreamFrameViewController {
     ControllerSupport *_controllerSupport;
     StreamManager *_streamMan;
@@ -57,6 +63,10 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
     
 #if !TARGET_OS_TV
     UIScreenEdgePanGestureRecognizer *_exitSwipeRecognizer;
+    PLStreamMenu *_menu;
+    UIButton *_menuButton;
+    BOOL _connected;
+    BOOL _quitting;
 #endif
 }
 
@@ -156,7 +166,7 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
 #if TARGET_OS_TV
     [_tipLabel setText:@"Tip: Tap the Play/Pause button on the Apple TV Remote to disconnect from your PC"];
 #else
-    [_tipLabel setText:@"Tip: Swipe from the left edge to disconnect from your PC"];
+    [_tipLabel setText:@"Tip: Hold Start+Select, or swipe from the left edge, for the menu"];
 #endif
     
     [_tipLabel sizeToFit];
@@ -407,9 +417,269 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
         return;
     }
     
-    Log(LOG_I, @"User swiped to end stream");
+    if (_connected) {
+        [self openMenu];
+    }
+    else {
+        // Still connecting, so a swipe cancels
+        [self returnToMainFrame];
+    }
+}
+
+#pragma mark - Playlight menu
+
+- (void)updateMenuButton {
+    if (_menuButton == nil) {
+        __weak typeof(self) weakSelf = self;
+        _menuButton = [PLUI button:nil icon:@"squares_four" style:PLStyleNormal size:13 action:^{
+            [weakSelf openMenu];
+        }];
+        _menuButton.accessibilityLabel = @"Menu";
+        _menuButton.alpha = 0.35;
+        [self.view addSubview:_menuButton];
+        [NSLayoutConstraint activateConstraints:@[
+            [_menuButton.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:6],
+            [_menuButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        ]];
+    }
+    // Controller users hold Start+Select instead
+    _menuButton.hidden = !_connected || [_controllerSupport getConnectedGamepadCount] > 0;
+}
+
+- (void)openMenu {
+    if (_menu != nil || !_connected) {
+        return;
+    }
+    [_controllerSupport setMenuOpen:YES];
     
-    [self returnToMainFrame];
+    __weak typeof(self) weakSelf = self;
+    _menu = [[PLStreamMenu alloc] initWithFrame:self.view.bounds];
+    _menu.showsFocus = [_controllerSupport getConnectedGamepadCount] > 0;
+    _menu.onClose = ^{
+        [weakSelf closeMenu];
+    };
+    [self.view addSubview:_menu];
+    [self showMainPage:-1];
+}
+
+- (void)closeMenu {
+    [_menu removeFromSuperview];
+    _menu = nil;
+    [_controllerSupport setMenuOpen:NO];
+}
+
+- (void)showMainPage:(NSInteger)focus {
+    __weak typeof(self) weakSelf = self;
+    NSMutableArray<PLMenuItem*>* items = [NSMutableArray array];
+    
+    [items addObject:[PLMenuItem title:@"Return to stream" icon:@"play" action:^{
+        [weakSelf closeMenu];
+    }]];
+    [items addObject:[PLMenuItem title:@"On-screen keyboard" icon:@"keyboard" action:^{
+        [weakSelf closeMenu];
+        [weakSelf showKeyboard];
+    }]];
+    
+    PLMenuItem* overlay = [PLMenuItem title:@"Overlay" icon:@"chart_bar" action:^{
+        [weakSelf toggleStats];
+        [weakSelf showMainPage:2];
+    }];
+    overlay.value = _statsUpdateTimer != nil ? @"On" : @"Off";
+    [items addObject:overlay];
+    
+    PLMenuItem* picture = [PLMenuItem title:@"Picture" icon:@"image" action:^{
+        [weakSelf showPicturePage];
+    }];
+    picture.value = [NSString stringWithFormat:@"%d Mbps", self.streamConfig.bitRate / 1000];
+    [items addObject:picture];
+    
+    PLMenuItem* controller = [PLMenuItem title:@"On-screen controller" icon:@"game_controller" action:^{
+        [weakSelf toggleScreenButtons];
+        [weakSelf showMainPage:4];
+    }];
+    controller.value = [_streamView onScreenButtonsShown] ? @"On" : @"Off";
+    [items addObject:controller];
+    
+    [items addObject:[PLMenuItem title:@"Shortcuts" icon:@"command" action:^{
+        [weakSelf showShortcutsPage];
+    }]];
+    
+    PLMenuItem* leave = [PLMenuItem title:@"Leave" icon:@"sign_out" action:^{
+        [weakSelf closeMenu];
+        [weakSelf returnToMainFrame];
+    }];
+    leave.value = @"Keep game on";
+    [items addObject:leave];
+    
+    PLMenuItem* quit = [PLMenuItem title:@"Quit game" icon:@"power" action:^{
+        [weakSelf showQuitPage];
+    }];
+    quit.danger = YES;
+    [items addObject:quit];
+    
+    [_menu showTitle:self.streamConfig.appName ?: @"Playlight" items:items focus:MAX(focus, 0) back:nil];
+}
+
+- (PLMenuItem*)backItem:(NSString*)title focus:(NSInteger)focus {
+    __weak typeof(self) weakSelf = self;
+    return [PLMenuItem title:title icon:@"caret_left" action:^{
+        [weakSelf showMainPage:focus];
+    }];
+}
+
+- (void)showPicturePage {
+    __weak typeof(self) weakSelf = self;
+    NSMutableArray<PLMenuItem*>* items = [NSMutableArray arrayWithObject:[self backItem:@"Back" focus:3]];
+    static const int kRates[] = { 10, 20, 40, 60, 80, 100, 150 };
+    for (int i = 0; i < 7; i++) {
+        int mbps = kRates[i];
+        PLMenuItem* item = [PLMenuItem title:[NSString stringWithFormat:@"%d Mbps", mbps] icon:@"gauge" action:^{
+            [weakSelf applyBitrate:mbps * 1000];
+            [weakSelf showMainPage:3];
+        }];
+        item.value = self.streamConfig.bitRate / 1000 == mbps ? @"Current" : nil;
+        [items addObject:item];
+    }
+    [_menu showTitle:@"Picture" items:items focus:0 back:^{
+        [weakSelf showMainPage:3];
+    }];
+}
+
+- (void)showShortcutsPage {
+    __weak typeof(self) weakSelf = self;
+    PLMenuItem* (^shortcut)(NSString*, NSString*, NSString*, NSArray<NSNumber*>*) =
+        ^PLMenuItem*(NSString* title, NSString* value, NSString* icon, NSArray<NSNumber*>* keys) {
+        PLMenuItem* item = [PLMenuItem title:title icon:icon action:^{
+            [weakSelf closeMenu];
+            [weakSelf sendKeys:keys];
+        }];
+        item.value = value;
+        return item;
+    };
+    NSArray<PLMenuItem*>* items = @[
+        [self backItem:@"Back" focus:5],
+        shortcut(@"Alt + Tab", @"Switch", @"squares_four", @[@0xA4, @0x09]),
+        shortcut(@"Alt + F4", @"Close", @"x", @[@0xA4, @0x73]),
+        shortcut(@"Win + D", @"Desktop", @"monitor", @[@0x5B, @0x44]),
+        shortcut(@"Windows", @"Key", @"command", @[@0x5B]),
+        shortcut(@"Esc", @"Key", @"keyboard", @[@0x1B]),
+    ];
+    [_menu showTitle:@"Shortcuts" items:items focus:0 back:^{
+        [weakSelf showMainPage:5];
+    }];
+}
+
+- (void)showQuitPage {
+    __weak typeof(self) weakSelf = self;
+    PLMenuItem* quit = [PLMenuItem title:@"Quit game" icon:@"power" action:^{
+        [weakSelf quitGame];
+    }];
+    quit.value = @"Unsaved is lost";
+    quit.danger = YES;
+    [_menu showTitle:@"Quit game?" items:@[[self backItem:@"Keep playing" focus:7], quit] focus:0 back:^{
+        [weakSelf showMainPage:7];
+    }];
+}
+
+- (void)sendKeys:(NSArray<NSNumber*>*)keys {
+    char (^modifier)(int) = ^char(int key) {
+        return key == 0xA4 ? MODIFIER_ALT : (key == 0x5B ? MODIFIER_META : 0);
+    };
+    char held = 0;
+    for (NSNumber* key in keys) {
+        held |= modifier(key.intValue);
+        LiSendKeyboardEvent(0x8000 | key.intValue, KEY_ACTION_DOWN, held);
+    }
+    for (NSNumber* key in keys.reverseObjectEnumerator) {
+        held &= ~modifier(key.intValue);
+        LiSendKeyboardEvent(0x8000 | key.intValue, KEY_ACTION_UP, held);
+    }
+}
+
+- (void)showKeyboard {
+    [_streamView toggleKeyboard];
+}
+
+- (void)toggleStats {
+    if (_statsUpdateTimer != nil) {
+        [_statsUpdateTimer invalidate];
+        _statsUpdateTimer = nil;
+        [self updateOverlayText:nil];
+    }
+    else {
+        [_overlayView setTextAlignment:NSTextAlignmentLeft];
+        [self startStats];
+        [self updateStatsOverlay];
+    }
+    if (_menu != nil) {
+        [self.view bringSubviewToFront:_menu];
+    }
+}
+
+- (void)toggleScreenButtons {
+    [_streamView setOnScreenButtonsShown:![_streamView onScreenButtonsShown]];
+}
+
+- (HttpManager*)streamHttp {
+    return [[HttpManager alloc] initWithAddress:self.streamConfig.host
+                                      httpsPort:self.streamConfig.httpsPort
+                                     serverCert:self.streamConfig.serverCert];
+}
+
+- (void)applyBitrate:(int)kbps {
+    __weak typeof(self) weakSelf = self;
+    HttpManager* http = [self streamHttp];
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        HttpResponse* response = [[HttpResponse alloc] init];
+        [http executeRequestSynchronously:[HttpRequest requestForResponse:response withUrlRequest:[http newBitrateRequest:kbps]]];
+        BOOL ok = [response isStatusOk];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            StreamFrameViewController* strongSelf = weakSelf;
+            if (strongSelf == nil) {
+                return;
+            }
+            if (ok) {
+                strongSelf.streamConfig.bitRate = kbps;
+                [PLUI toast:[NSString stringWithFormat:@"Picture set to %d Mbps", kbps / 1000] in:strongSelf.view];
+            }
+            else {
+                [PLUI toast:@"This PC can't change it during a stream. Change Bitrate in Settings." in:strongSelf.view];
+            }
+        });
+    });
+}
+
+- (void)quitGame {
+    [self closeMenu];
+    _quitting = YES;
+    __weak typeof(self) weakSelf = self;
+    HttpManager* http = [self streamHttp];
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        HttpResponse* response = [[HttpResponse alloc] init];
+        [http executeRequestSynchronously:[HttpRequest requestForResponse:response withUrlRequest:[http newQuitAppRequest]]];
+        BOOL ok = [response isStatusOk];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            StreamFrameViewController* strongSelf = weakSelf;
+            if (strongSelf == nil) {
+                return;
+            }
+            if (ok) {
+                [strongSelf returnToMainFrame];
+            }
+            else {
+                strongSelf->_quitting = NO;
+                [PLUI toast:@"Couldn't quit. It may have been started by another device." in:strongSelf.view];
+            }
+        });
+    });
+}
+
+- (void)streamMenuRequested {
+    [self openMenu];
+}
+
+- (void)streamMenuNavigate:(NSInteger)nav {
+    [_menu nav:(PLNav)nav];
 }
 #endif
 
@@ -426,19 +696,28 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
     [_controllerSupport connectionEstablished];
     
     if (_settings.statsOverlay) {
-        [_statsUpdateTimer invalidate];
-        __weak typeof(self) weakSelf = self;
-        _statsUpdateTimer = [NSTimer scheduledTimerWithTimeInterval:1.0f
-                                                            repeats:YES
-                                                              block:^(NSTimer *timer) {
-            StreamFrameViewController* strongSelf = weakSelf;
-            if (strongSelf == nil) {
-                [timer invalidate];
-                return;
-            }
-            [strongSelf updateStatsOverlay];
-        }];
+        [self startStats];
     }
+    
+#if !TARGET_OS_TV
+    _connected = YES;
+    [self updateMenuButton];
+#endif
+}
+
+- (void) startStats {
+    [_statsUpdateTimer invalidate];
+    __weak typeof(self) weakSelf = self;
+    _statsUpdateTimer = [NSTimer scheduledTimerWithTimeInterval:1.0f
+                                                        repeats:YES
+                                                          block:^(NSTimer *timer) {
+        StreamFrameViewController* strongSelf = weakSelf;
+        if (strongSelf == nil) {
+            [timer invalidate];
+            return;
+        }
+        [strongSelf updateStatsOverlay];
+    }];
 }
 
 - (void)connectionTerminated:(int)errorCode portTestResults:(unsigned int)portTestResults {
@@ -447,13 +726,22 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
     // Allow the display to go to sleep now
     [UIApplication sharedApplication].idleTimerDisabled = NO;
     
+#if !TARGET_OS_TV
+    // Quitting the game from the menu ends the stream on purpose
+    if (_quitting) {
+        [self returnToMainFrame];
+        return;
+    }
+    [self closeMenu];
+#endif
+    
     NSString* title;
     NSString* message;
     unsigned int portFlags = LiGetPortFlagsFromTerminationErrorCode(errorCode);
     
     if (portTestResults != ML_TEST_RESULT_INCONCLUSIVE && portTestResults != 0) {
         title = @"Connection Error";
-        message = @"Your device's network connection is blocking Moonlight. Streaming may not work while connected to this network.";
+        message = @"Your device's network connection is blocking Playlight. Streaming may not work while connected to this network.";
     }
     else {
         switch (errorCode) {
@@ -541,7 +829,7 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
         message = [message stringByAppendingString:[NSString stringWithFormat:@"\n\nCheck your firewall and port forwarding rules for port(s):\n%s", failingPorts]];
     }
     if (portTestResults != ML_TEST_RESULT_INCONCLUSIVE && portTestResults != 0) {
-        message = [message stringByAppendingString:@"\n\nYour device's network connection is blocking Moonlight. Streaming may not work while connected to this network."];
+        message = [message stringByAppendingString:@"\n\nYour device's network connection is blocking Playlight. Streaming may not work while connected to this network."];
     }
     
     UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Connection Failed"
@@ -676,6 +964,7 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
 
 - (void)gamepadPresenceChanged {
 #if !TARGET_OS_TV
+    [self updateMenuButton];
     [self setNeedsUpdateOfHomeIndicatorAutoHidden];
 #endif
 }

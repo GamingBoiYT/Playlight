@@ -29,6 +29,10 @@
 
 #if !TARGET_OS_TV
 #import "SettingsViewController.h"
+#import "PLUI.h"
+#import "PLHomeView.h"
+#import "PLSettingsViewController.h"
+#import "WakeOnLanManager.h"
 #else
 #import <sys/utsname.h>
 #endif
@@ -36,6 +40,11 @@
 #import <VideoToolbox/VideoToolbox.h>
 
 #include <Limelight.h>
+
+#if !TARGET_OS_TV
+@interface MainFrameViewController () <PLHomeDelegate>
+@end
+#endif
 
 @implementation MainFrameViewController {
     NSOperationQueue* _opQueue;
@@ -57,6 +66,9 @@
     BOOL _largeAppTiles;
 #if TARGET_OS_TV
     UITapGestureRecognizer* _menuRecognizer;
+#else
+    PLHomeView* _homeView;
+    NSTimer* _homeTimer;
 #endif
 }
 static NSMutableSet* hostList;
@@ -373,7 +385,11 @@ static NSMutableSet* hostList;
     
     [self.collectionView reloadData];
     [self.collectionView setContentOffset:CGPointMake(0, -self.collectionView.adjustedContentInset.top) animated:NO];
+#if TARGET_OS_TV
     [self.view addSubview:hostScrollView];
+#else
+    [self refreshHome];
+#endif
 }
 
 - (void) receivedAssetForApp:(TemporaryApp*)app {
@@ -383,6 +399,9 @@ static NSMutableSet* hostList;
     
     dispatch_async(dispatch_get_main_queue(), ^{
         [self.collectionView reloadData];
+#if !TARGET_OS_TV
+        [self refreshHome];
+#endif
     });
 }
 
@@ -600,7 +619,7 @@ static NSMutableSet* hostList;
                         NSString* message;
                         
                         if (portTestResult == 0) {
-                            message = @"This network does not appear to be blocking Moonlight. If you still have trouble connecting, check your PC's firewall settings.\n\nVisit the Moonlight Setup Guide on GitHub for additional setup help and troubleshooting steps.";
+                            message = @"This network does not appear to be blocking Playlight. If you still have trouble connecting, check your PC's firewall settings.\n\nVisit the Moonlight Setup Guide on GitHub for additional setup help and troubleshooting steps.";
                         }
                         else if (portTestResult == ML_TEST_RESULT_INCONCLUSIVE) {
                             message = @"The network test could not be performed because none of Moonlight's connection testing servers were reachable. Check your Internet connection or try again later.";
@@ -608,7 +627,7 @@ static NSMutableSet* hostList;
                         else {
                             char blockedPorts[512];
                             LiStringifyPortFlags(portTestResult, "\n", blockedPorts, sizeof(blockedPorts));
-                            message = [NSString stringWithFormat:@"Your current network connection seems to be blocking Moonlight. Streaming may not work while connected to this network.\n\nThe following network ports were blocked:\n%s", blockedPorts];
+                            message = [NSString stringWithFormat:@"Your current network connection seems to be blocking Playlight. Streaming may not work while connected to this network.\n\nThe following network ports were blocked:\n%s", blockedPorts];
                         }
                         
                         UIAlertController* netTestAlert = [UIAlertController alertControllerWithTitle:@"Network Test Complete" message:message preferredStyle:UIAlertControllerStyleAlert];
@@ -650,7 +669,7 @@ static NSMutableSet* hostList;
 
 - (void) addHostClicked {
     Log(LOG_D, @"Clicked add host");
-    UIAlertController* alertController = [UIAlertController alertControllerWithTitle:@"Add Host Manually" message:@"If Moonlight doesn't find your local gaming PC automatically,\nenter the IP address of your PC" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController* alertController = [UIAlertController alertControllerWithTitle:@"Add Host Manually" message:@"If Playlight doesn't find your local gaming PC automatically,\nenter the IP address of your PC" preferredStyle:UIAlertControllerStyleAlert];
     [alertController addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
     [alertController addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
         NSString* hostAddress = [((UITextField*)[[alertController textFields] objectAtIndex:0]).text trim];
@@ -670,7 +689,7 @@ static NSMutableSet* hostList;
                         unsigned int portTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443,
                                                                                 ML_PORT_FLAG_TCP_47984 | ML_PORT_FLAG_TCP_47989);
                         if (portTestResults != ML_TEST_RESULT_INCONCLUSIVE && portTestResults != 0) {
-                            error = [error stringByAppendingString:@"\n\nYour device's network connection is blocking Moonlight. Streaming may not work while connected to this network."];
+                            error = [error stringByAppendingString:@"\n\nYour device's network connection is blocking Playlight. Streaming may not work while connected to this network."];
                         }
                         
                         dispatch_async(dispatch_get_main_queue(), ^{
@@ -1030,8 +1049,109 @@ static NSMutableSet* hostList;
     [self.view setNeedsLayout];
 }
 
+#if !TARGET_OS_TV
+#pragma mark - Playlight home
+
+- (void)refreshHome {
+    if (_homeView == nil) {
+        return;
+    }
+    NSArray* hosts;
+    @synchronized (hostList) {
+        hosts = [[hostList allObjects] sortedArrayUsingSelector:@selector(compareName:)];
+    }
+    [_homeView showHosts:hosts
+                selected:(_sortedAppList != nil ? _selectedHost : nil)
+                    apps:_sortedAppList
+                     art:_boxArtCache];
+}
+
+- (void)plSettings {
+    PLSettingsViewController* settings = [[PLSettingsViewController alloc] init];
+    // Over the top of this screen, so looking for computers carries on
+    settings.modalPresentationStyle = UIModalPresentationOverFullScreen;
+    __weak typeof(self) weakSelf = self;
+    settings.onClose = ^{
+        [PLUI applyTheme:weakSelf.view.window];
+        [weakSelf refreshHome];
+    };
+    [self presentViewController:settings animated:YES completion:nil];
+}
+
+- (void)plAdd {
+    [self addHostClicked];
+}
+
+- (void)plBack {
+    [self showHostSelectionView];
+}
+
+- (void)plHost:(TemporaryHost*)host view:(UIView*)view {
+    [self hostClicked:host view:view];
+}
+
+- (void)plHostOptions:(TemporaryHost*)host view:(UIView*)view {
+    [self hostLongClicked:host view:view];
+}
+
+- (void)plApp:(TemporaryApp*)app view:(UIView*)view {
+    [self appClicked:app view:view];
+}
+
+- (void)plAppOptions:(TemporaryApp*)app view:(UIView*)view {
+    [self appLongClicked:app view:view];
+}
+
+- (void)plWake:(TemporaryHost*)host {
+    TemporaryHost* target = host ?: _selectedHost;
+    __weak typeof(self) weakSelf = self;
+    NSString* sent = @"Wake signal sent. Give the PC about a minute.";
+    
+    if ([PLUI link:@"wake"].length > 0) {
+        [PLUI openLink:@"wake" done:^(BOOL ok) {
+            [PLUI toast:(ok ? sent : @"Couldn't reach the wake link.") in:weakSelf.view];
+        }];
+    }
+    else if (target != nil && target.mac.length > 0 && ![target.mac isEqualToString:@"00:00:00:00:00:00"]) {
+        // Without a link, fall back to Wake-on-LAN on the local network
+        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+            [WakeOnLanManager wakeHost:target];
+        });
+        [PLUI toast:sent in:self.view];
+    }
+    else {
+        [PLUI toast:@"This button has no link yet. Add one in Settings." in:self.view];
+    }
+}
+
+- (void)plSwitch:(NSString*)key {
+    if ([PLUI link:key].length == 0) {
+        [PLUI toast:@"This button has no link yet. Add one in Settings." in:self.view];
+        return;
+    }
+    NSString* name = [key isEqualToString:@"game"] ? @"Game Mode" : @"Work Mode";
+    UIAlertController* alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Switch to %@?", name]
+                                                                   message:[NSString stringWithFormat:@"This runs your %@ link. If it switches users on the PC, anything open there is closed.", name]
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    __weak typeof(self) weakSelf = self;
+    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Switch" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        [PLUI openLink:key done:^(BOOL ok) {
+            [PLUI toast:(ok ? [NSString stringWithFormat:@"%@ requested.", name] : @"Couldn't reach the link.") in:weakSelf.view];
+        }];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+#endif
+
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
+    
+#if !TARGET_OS_TV
+    [_homeView setNeedsLayout];
+    [_homeView layoutIfNeeded];
+    [self refreshHome];
+#endif
 
     // Our view can change size (like when an iPhone Duo is folded or unfolded),
     // so keep the host list sized to it and lay the hosts out again if it changes.
@@ -1085,29 +1205,17 @@ static NSMutableSet* hostList;
     _settingsButton.accessibilityLabel = @"Settings";
         
 #if !TARGET_OS_TV
-    // Set the side bar button action. When it's tapped, it'll show the sidebar.
-    [_settingsButton setTarget:self.revealViewController];
-    [_settingsButton setAction:@selector(revealToggle:)];
-    
-    // Set the host name button action. When it's tapped, it'll show the host selection view.
     [_upButton setTarget:self];
     [_upButton setAction:@selector(showHostSelectionView)];
     [self disableUpButton];
     
-    // Set the gesture
-    [self.view addGestureRecognizer:self.revealViewController.panGestureRecognizer];
-    
-    // Get callbacks associated with the viewController
-    [self.revealViewController setDelegate:self];
-    
-    // Disable bounce-back on reveal VC otherwise the settings will snap closed
-    // if the user drags all the way off the screen opposite the settings pane.
-    self.revealViewController.bounceBackOnOverdraw = NO;
-
-    // The navigation bar can sit below a reserved area at the top of the screen even
-    // with the status bar hidden (like on iPhone Duo), so fill that area with the
-    // navigation bar color instead of leaving a black band above the bar.
-    self.navigationController.view.backgroundColor = [UIColor colorWithRed:0.122 green:0.129 blue:0.141 alpha:1.0];
+    // Playlight draws its own home screen over the collection view
+    _homeView = [[PLHomeView alloc] initWithFrame:self.view.bounds];
+    _homeView.delegate = self;
+    self.collectionView.backgroundView = _homeView;
+    self.collectionView.backgroundColor = [PLUI bg];
+    self.collectionView.scrollEnabled = NO;
+    self.navigationController.view.backgroundColor = [PLUI bg];
 #else
     // The settings button will direct the user into the Settings app on tvOS
     [_settingsButton setTarget:self];
@@ -1167,7 +1275,9 @@ static NSMutableSet* hostList;
     }
     else {
         [self updateTitle];
+#if TARGET_OS_TV
         [self.view addSubview:hostScrollView];
+#endif
     }
 }
 
@@ -1266,7 +1376,19 @@ static NSMutableSet* hostList;
     [[self revealViewController] setPrimaryViewController:self];
 #endif
     
+#if TARGET_OS_TV
     [self.navigationController setNavigationBarHidden:NO animated:YES];
+#else
+    [self.navigationController setNavigationBarHidden:YES animated:NO];
+    
+    // Computers can come online or go offline at any time
+    [_homeTimer invalidate];
+    __weak typeof(self) weakSelf = self;
+    _homeTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer* timer) {
+        [weakSelf refreshHome];
+    }];
+    [self refreshHome];
+#endif
     
     // Check for a pending shortcut action when appearing
     [self handlePendingShortcutAction];
@@ -1297,12 +1419,20 @@ static NSMutableSet* hostList;
     // this view via an error dialog from the stream
     // view, so we won't get a return to active notification
     // for that which would normally fire beginForegroundRefresh.
+#if !TARGET_OS_TV
+    [self.navigationController setNavigationBarHidden:YES animated:animated];
+#endif
     [self beginForegroundRefresh];
 }
 
 - (void)viewDidDisappear:(BOOL)animated
 {
     [super viewDidDisappear:animated];
+    
+#if !TARGET_OS_TV
+    [_homeTimer invalidate];
+    _homeTimer = nil;
+#endif
     
     // when discovery stops, we must create a new instance because
     // you cannot restart an NSOperation when it is finished
@@ -1393,6 +1523,10 @@ static NSMutableSet* hostList;
 
 - (void)updateHosts {
     Log(LOG_I, @"Updating hosts...");
+#if !TARGET_OS_TV
+    [self refreshHome];
+    return;
+#endif
     [[hostScrollView subviews] makeObjectsPerformSelector:@selector(removeFromSuperview)];
     UIComputerView* addComp = [[UIComputerView alloc] initForAddWithCallback:self];
     UIComputerView* compView;
@@ -1534,6 +1668,9 @@ static NSMutableSet* hostList;
     
     [hostScrollView removeFromSuperview];
     [self.collectionView reloadData];
+#if !TARGET_OS_TV
+    [self refreshHome];
+#endif
 }
 
 - (UICollectionViewCell *)collectionView:(UICollectionView *)collectionView cellForItemAtIndexPath:(NSIndexPath *)indexPath {
@@ -1581,12 +1718,17 @@ static NSMutableSet* hostList;
 }
 
 - (NSInteger)collectionView:(UICollectionView *)collectionView numberOfItemsInSection:(NSInteger)section {
+#if !TARGET_OS_TV
+    // The Playlight home view shows the apps
+    return 0;
+#else
     if (_selectedHost != nil && _sortedAppList != nil) {
         return _sortedAppList.count;
     }
     else {
         return 0;
     }
+#endif
 }
 
 - (void)didReceiveMemoryWarning

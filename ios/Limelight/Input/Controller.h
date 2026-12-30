@@ -48,6 +48,11 @@ typedef struct {
 @property (nonatomic)                   float lastBatteryLevel;
 
 @property (nonatomic)                   BOOL reportedArrival;
+
+// Playlight menu: what was held last time, and what must be released before the PC sees it
+@property (nonatomic)                   int menuButtons;
+@property (nonatomic)                   int ignoredButtons;
+@property (nonatomic)                   BOOL menuHoldPending;
 @property (nonatomic, weak)             Controller* _Nullable mergedWithController;
 
 @end
